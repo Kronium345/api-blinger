@@ -1,0 +1,76 @@
+/**
+ * Stable machine-readable error codes. Clients branch on `code`; `message` is human-readable and safe.
+ * Keep in step with docs/api-conventions.md and the OpenAPI ErrorResponse schema.
+ */
+export const ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  INVALID_JSON: 'INVALID_JSON',
+  UNAUTHENTICATED: 'UNAUTHENTICATED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
+  UNPROCESSABLE: 'UNPROCESSABLE',
+  RATE_LIMITED: 'RATE_LIMITED',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  FEATURE_DISABLED: 'FEATURE_DISABLED',
+} as const;
+
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+export interface AppErrorOptions {
+  details?: unknown;
+  cause?: unknown;
+  /** Seconds; sent as Retry-After for 429/503. */
+  retryAfter?: number;
+}
+
+/** An error that is safe to show to the client. Anything else becomes a generic 500. */
+export class AppError extends Error {
+  readonly details: unknown;
+  readonly retryAfter: number | undefined;
+
+  constructor(
+    readonly status: number,
+    readonly code: ErrorCode,
+    message: string,
+    options: AppErrorOptions = {},
+  ) {
+    super(message, { cause: options.cause });
+    this.name = 'AppError';
+    this.details = options.details;
+    this.retryAfter = options.retryAfter;
+  }
+
+  static badRequest(message = 'The request is invalid.', details?: unknown) {
+    return new AppError(400, ErrorCode.BAD_REQUEST, message, { details });
+  }
+  static unauthenticated(message = 'Authentication is required.') {
+    return new AppError(401, ErrorCode.UNAUTHENTICATED, message);
+  }
+  static forbidden(message = 'You do not have permission to do that.') {
+    return new AppError(403, ErrorCode.FORBIDDEN, message);
+  }
+  /** Also used for resources the actor may not see, so existence is not disclosed. */
+  static notFound(message = 'The requested resource was not found.') {
+    return new AppError(404, ErrorCode.NOT_FOUND, message);
+  }
+  static conflict(message = 'The request conflicts with the current state.') {
+    return new AppError(409, ErrorCode.CONFLICT, message);
+  }
+  static unprocessable(message: string, details?: unknown) {
+    return new AppError(422, ErrorCode.UNPROCESSABLE, message, { details });
+  }
+  static rateLimited(retryAfter: number, message = 'Too many requests. Please try again later.') {
+    return new AppError(429, ErrorCode.RATE_LIMITED, message, { retryAfter });
+  }
+  static unavailable(message = 'The service is temporarily unavailable.', retryAfter?: number) {
+    return new AppError(503, ErrorCode.SERVICE_UNAVAILABLE, message, { retryAfter });
+  }
+  static featureDisabled(message = 'This feature is not available right now.') {
+    return new AppError(503, ErrorCode.FEATURE_DISABLED, message);
+  }
+}

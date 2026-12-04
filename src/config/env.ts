@@ -1,0 +1,161 @@
+import { z } from 'zod';
+
+/**
+ * Environment contract. Validated once at startup; the process refuses to start on invalid input.
+ * Error messages name the offending variables but never echo their values (they may be secrets).
+ */
+
+const emptyToUndefined = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
+const optionalString = z.preprocess(emptyToUndefined, z.string().trim().min(1).optional());
+const optionalUrl = z.preprocess(emptyToUndefined, z.url().optional());
+const bool = (fallback: boolean) => z.preprocess(emptyToUndefined, z.stringbool().default(fallback));
+const int = (fallback: number, min: number, max: number) =>
+  z.preprocess(emptyToUndefined, z.coerce.number().int().min(min).max(max).default(fallback));
+
+const csv = z.preprocess(
+  emptyToUndefined,
+  z
+    .string()
+    .optional()
+    .transform((value) =>
+      (value ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+);
+
+/** Express `trust proxy`: false, true, a hop count, or a comma-separated list of subnets/keywords. */
+const trustProxy = z.preprocess(
+  emptyToUndefined,
+  z
+    .string()
+    .default('false')
+    .transform((value): boolean | number | string => {
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+      if (/^\d+$/.test(value)) return Number(value);
+      return value;
+    }),
+);
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    HOST: z.string().default('0.0.0.0'),
+    PORT: int(4000, 1, 65535),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    PUBLIC_API_URL: optionalUrl,
+
+    // Database
+    MONGODB_URI: z
+      .string()
+      .trim()
+      .regex(/^mongodb(\+srv)?:\/\//, 'must be a mongodb:// or mongodb+srv:// connection string'),
+    MONGODB_SERVER_SELECTION_TIMEOUT_MS: int(5_000, 500, 60_000),
+    MONGODB_AUTO_INDEX: z.preprocess(emptyToUndefined, z.stringbool().optional()),
+
+    // HTTP hardening
+    CORS_ORIGINS: csv,
+    TRUST_PROXY: trustProxy,
+    BODY_LIMIT: z
+      .string()
+      .regex(/^\d+(b|kb|mb)$/i, 'must look like 100kb')
+      .default('100kb'),
+    RATE_LIMIT_WINDOW_MS: int(60_000, 1_000, 3_600_000),
+    RATE_LIMIT_MAX: int(120, 1, 100_000),
+    REQUEST_TIMEOUT_MS: int(30_000, 1_000, 300_000),
+    SHUTDOWN_TIMEOUT_MS: int(10_000, 1_000, 120_000),
+    API_DOCS_ENABLED: z.preprocess(emptyToUndefined, z.stringbool().optional()),
+
+    // Identity (managed provider preferred; decision pending)
+    AUTH_ISSUER: optionalString,
+    AUTH_AUDIENCE: optionalString,
+    AUTH_JWKS_URL: optionalUrl,
+    ACCESS_TOKEN_SECRET: optionalString,
+    REFRESH_TOKEN_PEPPER: optionalString,
+
+    // Optional infrastructure
+    REDIS_URL: optionalUrl,
+
+    // Object storage (private bucket)
+    STORAGE_ENDPOINT: optionalUrl,
+    STORAGE_BUCKET: optionalString,
+    STORAGE_REGION: optionalString,
+    STORAGE_ACCESS_KEY: optionalString,
+    STORAGE_SECRET_KEY: optionalString,
+
+    // RevenueCat (server-side only)
+    REVENUECAT_SECRET_API_KEY: optionalString,
+    REVENUECAT_WEBHOOK_AUTH: optionalString,
+    REVENUECAT_PROJECT_ID: optionalString,
+    REVENUECAT_ALLOWED_APP_IDS: csv,
+    REVENUECAT_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+
+    // Spark Coach (AI) — disabled unless explicitly enabled
+    AI_ENABLED: bool(false),
+    OPENAI_API_KEY: optionalString,
+    OPENAI_MODEL: optionalString,
+    AI_MONTHLY_BUDGET: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0)),
+
+    // Push notifications
+    EXPO_ACCESS_TOKEN: optionalString,
+  })
+  .superRefine((env, ctx) => {
+    const issue = (path: string, message: string) => {
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    };
+
+    if (env.AI_ENABLED) {
+      if (!env.OPENAI_API_KEY) issue('OPENAI_API_KEY', 'is required when AI_ENABLED=true');
+      if (!env.OPENAI_MODEL) issue('OPENAI_MODEL', 'is required when AI_ENABLED=true');
+      if (env.AI_MONTHLY_BUDGET <= 0) issue('AI_MONTHLY_BUDGET', 'must be > 0 when AI_ENABLED=true');
+    }
+    if (env.REVENUECAT_WEBHOOK_AUTH !== undefined && env.REVENUECAT_WEBHOOK_AUTH.length < 32) {
+      issue('REVENUECAT_WEBHOOK_AUTH', 'must be at least 32 characters');
+    }
+    if (env.ACCESS_TOKEN_SECRET !== undefined && env.ACCESS_TOKEN_SECRET.length < 32) {
+      issue('ACCESS_TOKEN_SECRET', 'must be at least 32 characters');
+    }
+
+    if (env.NODE_ENV === 'production') {
+      if (!env.PUBLIC_API_URL?.startsWith('https://'))
+        issue('PUBLIC_API_URL', 'must be an https:// URL in production');
+      if (env.CORS_ORIGINS.some((origin) => origin === '*'))
+        issue('CORS_ORIGINS', 'must not contain * in production');
+      for (const origin of env.CORS_ORIGINS) {
+        if (!origin.startsWith('https://'))
+          issue('CORS_ORIGINS', 'must list https:// origins only in production');
+      }
+      if (env.API_DOCS_ENABLED === true) issue('API_DOCS_ENABLED', 'must not be enabled in production');
+      if (env.REVENUECAT_SECRET_API_KEY && !env.REVENUECAT_WEBHOOK_AUTH) {
+        issue('REVENUECAT_WEBHOOK_AUTH', 'is required when RevenueCat is configured in production');
+      }
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export class ConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid environment configuration:\n  - ${problems.join('\n  - ')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+/** Parse an environment map. Throws ConfigError listing variable names and rules only, never values. */
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const result = envSchema.safeParse(source);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => {
+      const key = issue.path.join('.') || '(root)';
+      const message =
+        issue.code === 'custom' || issue.code === 'invalid_format' ? issue.message : 'is missing or invalid';
+      return `${key} ${message}`;
+    });
+    throw new ConfigError([...new Set(problems)]);
+  }
+  return result.data;
+}

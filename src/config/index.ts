@@ -1,0 +1,92 @@
+import { parseEnv, type Env } from './env.js';
+
+export { ConfigError, parseEnv, type Env } from './env.js';
+
+/** Typed, derived application configuration. Built from a validated Env only. */
+export interface AppConfig {
+  env: Env['NODE_ENV'];
+  isProduction: boolean;
+  host: string;
+  port: number;
+  logLevel: Env['LOG_LEVEL'];
+  publicApiUrl: string | undefined;
+  mongo: { uri: string; serverSelectionTimeoutMs: number; autoIndex: boolean };
+  http: {
+    corsOrigins: string[];
+    trustProxy: boolean | number | string;
+    bodyLimit: string;
+    rateLimit: { windowMs: number; max: number };
+    requestTimeoutMs: number;
+    shutdownTimeoutMs: number;
+    apiDocsEnabled: boolean;
+  };
+  revenueCat: {
+    configured: boolean;
+    environment: Env['REVENUECAT_ENVIRONMENT'];
+    projectId: string | undefined;
+    allowedAppIds: string[];
+  };
+  ai: { enabled: boolean; model: string | undefined; monthlyBudget: number };
+  storage: { configured: boolean; bucket: string | undefined };
+  /** The raw validated env, for adapters that need a secret. Never log this object. */
+  secrets: Pick<
+    Env,
+    | 'REVENUECAT_SECRET_API_KEY'
+    | 'REVENUECAT_WEBHOOK_AUTH'
+    | 'OPENAI_API_KEY'
+    | 'STORAGE_ACCESS_KEY'
+    | 'STORAGE_SECRET_KEY'
+    | 'ACCESS_TOKEN_SECRET'
+    | 'REFRESH_TOKEN_PEPPER'
+    | 'EXPO_ACCESS_TOKEN'
+  >;
+}
+
+export function buildConfig(env: Env): AppConfig {
+  const isProduction = env.NODE_ENV === 'production';
+  return {
+    env: env.NODE_ENV,
+    isProduction,
+    host: env.HOST,
+    port: env.PORT,
+    logLevel: env.LOG_LEVEL,
+    publicApiUrl: env.PUBLIC_API_URL,
+    mongo: {
+      uri: env.MONGODB_URI,
+      serverSelectionTimeoutMs: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+      // Never let Mongoose build indexes implicitly in production; use explicit index scripts.
+      autoIndex: env.MONGODB_AUTO_INDEX ?? !isProduction,
+    },
+    http: {
+      corsOrigins: env.CORS_ORIGINS,
+      trustProxy: env.TRUST_PROXY,
+      bodyLimit: env.BODY_LIMIT,
+      rateLimit: { windowMs: env.RATE_LIMIT_WINDOW_MS, max: env.RATE_LIMIT_MAX },
+      requestTimeoutMs: env.REQUEST_TIMEOUT_MS,
+      shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
+      apiDocsEnabled: env.API_DOCS_ENABLED ?? !isProduction,
+    },
+    revenueCat: {
+      configured: Boolean(env.REVENUECAT_SECRET_API_KEY),
+      environment: env.REVENUECAT_ENVIRONMENT,
+      projectId: env.REVENUECAT_PROJECT_ID,
+      allowedAppIds: env.REVENUECAT_ALLOWED_APP_IDS,
+    },
+    ai: { enabled: env.AI_ENABLED, model: env.OPENAI_MODEL, monthlyBudget: env.AI_MONTHLY_BUDGET },
+    storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
+    secrets: {
+      REVENUECAT_SECRET_API_KEY: env.REVENUECAT_SECRET_API_KEY,
+      REVENUECAT_WEBHOOK_AUTH: env.REVENUECAT_WEBHOOK_AUTH,
+      OPENAI_API_KEY: env.OPENAI_API_KEY,
+      STORAGE_ACCESS_KEY: env.STORAGE_ACCESS_KEY,
+      STORAGE_SECRET_KEY: env.STORAGE_SECRET_KEY,
+      ACCESS_TOKEN_SECRET: env.ACCESS_TOKEN_SECRET,
+      REFRESH_TOKEN_PEPPER: env.REFRESH_TOKEN_PEPPER,
+      EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
+    },
+  };
+}
+
+export function loadConfig(source: Record<string, string | undefined> = process.env): AppConfig {
+  return buildConfig(parseEnv(source));
+}

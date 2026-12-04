@@ -1,0 +1,37 @@
+# Render Blueprint for the Blinger API.
+# Deploys are triggered by CI (.github/workflows/ci.yml) via RENDER_DEPLOY_HOOK_URL only after lint,
+# format, typecheck, tests, build and the MongoDB integration suite pass, so Render's auto-deploy is off.
+# AGENTS.md: no production deploy with real users until the compliance gates are met.
+services:
+  - type: web
+    name: api-blinger
+    runtime: node
+    plan: free # free instances sleep when idle (cold start on first request); upgrade before launch
+    region: frankfurt # closest Render region to UK/EU users (AGENTS.md §3: UK/EU hosting)
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    # Readiness, not liveness: a new deploy only receives traffic once MongoDB answers a ping.
+    healthCheckPath: /health/ready
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      # Render terminates TLS at one load balancer in front of the service.
+      - key: TRUST_PROXY
+        value: '1'
+      - key: AI_ENABLED
+        value: 'false'
+      - key: REVENUECAT_ENVIRONMENT
+        value: sandbox
+      # PORT is injected by Render; the app reads it. API docs are off in production by default.
+      # Secrets and per-environment values: set in the Render dashboard (sync: false = never stored here).
+      - key: MONGODB_URI
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
