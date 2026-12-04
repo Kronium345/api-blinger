@@ -1,8 +1,9 @@
 import type { Connection } from 'mongoose';
+import { consentSchema, selfIdentificationSchema } from '../modules/consent/consent.model.js';
 import { outboxSchema } from '../jobs/outbox.model.js';
 import { refreshSessionSchema } from '../modules/auth/refresh-session.model.js';
 import { decisionSchema, matchSchema } from '../modules/matching/matching.model.js';
-import { profileSchema } from '../modules/profiles/profile.model.js';
+import { agreementSchema, profileSchema } from '../modules/profiles/profile.model.js';
 import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
 import { subscriptionSchema } from '../modules/subscriptions/subscription.model.js';
 import { usageCounterSchema, usageOperationSchema } from '../modules/usage/usage.model.js';
@@ -19,6 +20,14 @@ function register(connection: Connection) {
     UsageOperation: connection.model('UsageOperation', usageOperationSchema, 'usage_operations'),
     RefreshSession: connection.model('RefreshSession', refreshSessionSchema, 'refresh_sessions'),
     Profile: connection.model('Profile', profileSchema, 'profiles'),
+    Agreement: connection.model('Agreement', agreementSchema, 'agreements'),
+    Consent: connection.model('Consent', consentSchema, 'consents'),
+    // Special category data: see the isolation rule in consent.model.ts.
+    SelfIdentification: connection.model(
+      'SelfIdentification',
+      selfIdentificationSchema,
+      'self_identifications',
+    ),
     Decision: connection.model('Decision', decisionSchema, 'decisions'),
     Match: connection.model('Match', matchSchema, 'matches'),
     Block: connection.model('Block', blockSchema, 'blocks'),

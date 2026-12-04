@@ -29,8 +29,12 @@
       "description": "The signed-in member's own account."
     },
     {
+      "name": "Profiles",
+      "description": "Onboarding, your profile, agreements and consent."
+    },
+    {
       "name": "Discovery",
-      "description": "Profiles, likes, passes, matches and undo."
+      "description": "Discovery, likes, passes, matches and undo."
     },
     {
       "name": "Safety",
@@ -626,6 +630,361 @@
           "resetAt"
         ]
       },
+      "ProfileOptions": {
+        "type": "object",
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "lat": {
+                  "type": "number"
+                },
+                "lon": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "lat",
+                "lon"
+              ]
+            },
+            "description": "Town and city centres. The app picks the nearest ON THE DEVICE and sends only the id; coordinates are never sent."
+          },
+          "interestGroups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "interests": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "interests"
+              ]
+            }
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "long-term",
+                "something-casual",
+                "new-friends",
+                "figuring-it-out"
+              ]
+            }
+          },
+          "promptQuestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "question"
+              ]
+            }
+          },
+          "agreementVersion": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "minimumAge": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer"
+                  },
+                  "max": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ]
+              },
+              "bio": {
+                "type": "object",
+                "properties": {
+                  "max": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "max"
+                ]
+              },
+              "promptAnswer": {
+                "type": "object",
+                "properties": {
+                  "max": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "max"
+                ]
+              },
+              "goals": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer"
+                  },
+                  "max": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ]
+              },
+              "interests": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer"
+                  },
+                  "max": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ]
+              },
+              "customInterests": {
+                "type": "object",
+                "properties": {
+                  "max": {
+                    "type": "integer"
+                  },
+                  "minLength": {
+                    "type": "integer"
+                  },
+                  "maxLength": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "max",
+                  "minLength",
+                  "maxLength"
+                ]
+              }
+            },
+            "required": [
+              "minimumAge",
+              "displayName",
+              "bio",
+              "promptAnswer",
+              "goals",
+              "interests",
+              "customInterests"
+            ]
+          }
+        },
+        "required": [
+          "areas",
+          "interestGroups",
+          "goals",
+          "promptQuestions",
+          "agreementVersion",
+          "limits"
+        ]
+      },
+      "MyProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "birthDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "YYYY-MM-DD. Only ever returned to its owner; locked after onboarding."
+          },
+          "age": {
+            "type": "integer"
+          },
+          "areaId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "areaLabel": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "long-term",
+                "something-casual",
+                "new-friends",
+                "figuring-it-out"
+              ]
+            }
+          },
+          "interests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "From the curated list."
+          },
+          "customInterests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The member’s own tags (up to 3)."
+          },
+          "prompt": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "questionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "question": {
+                "type": "string"
+              },
+              "answer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "questionId",
+              "question",
+              "answer"
+            ]
+          },
+          "agreementVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Latest Terms version accepted; compare with /profiles/options."
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "birthDate",
+          "age",
+          "areaId",
+          "areaLabel",
+          "bio",
+          "goals",
+          "interests",
+          "customInterests",
+          "prompt",
+          "agreementVersion"
+        ]
+      },
+      "SelfIdentification": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "identities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "black",
+                    "redhead"
+                  ]
+                }
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "identities",
+              "updatedAt"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "black",
+                "redhead"
+              ]
+            }
+          },
+          "consentVersion": {
+            "type": "string",
+            "description": "Send this back when saving."
+          }
+        },
+        "required": [
+          "answer",
+          "options",
+          "consentVersion"
+        ]
+      },
       "Profile": {
         "type": "object",
         "properties": {
@@ -662,7 +1021,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Curated interests, then the member’s own tags."
           },
           "prompt": {
             "type": "object",
@@ -1423,12 +1783,79 @@
         }
       }
     },
+    "/api/v1/profiles/options": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Choices for onboarding and profile editing",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProfileOptions"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/me": {
       "get": {
         "tags": [
-          "Discovery"
+          "Profiles"
         ],
-        "summary": "Own profile (what Common Ground compares)",
+        "summary": "Your own profile",
         "security": [
           {
             "bearerAuth": []
@@ -1443,32 +1870,362 @@
                   "type": "object",
                   "properties": {
                     "data": {
+                      "$ref": "#/components/schemas/MyProfile"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "UNDERAGE (Blinger is 18+), or ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PROFILE_NOT_FOUND: onboarding not finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Create (finishes onboarding) or replace your profile",
+        "description": "Creating needs birthDate (18+) and acceptAgreementVersion equal to the current version, and activates the account. Afterwards birthDate is locked (omit it or send the same value). Text with links, contact details or blocked words is refused.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "birthDate": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD"
+                  },
+                  "areaId": {
+                    "type": "string"
+                  },
+                  "goals": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "long-term",
+                        "something-casual",
+                        "new-friends",
+                        "figuring-it-out"
+                      ]
+                    }
+                  },
+                  "interests": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "customInterests": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "bio": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "questionId": {
+                        "type": "string"
+                      },
+                      "answer": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "questionId",
+                      "answer"
+                    ]
+                  },
+                  "acceptAgreementVersion": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "displayName",
+                  "areaId",
+                  "goals",
+                  "interests"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MyProfile"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR, INVALID_TEXT, INVALID_INTEREST or DOB_LOCKED (details.field / details.value).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "UNDERAGE: under 18; the account cannot finish onboarding. Or ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "AGREEMENT_REQUIRED: accept the current Terms version (details.version).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/me/age-check": {
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Check a date of birth during onboarding",
+        "description": "Nothing is stored for adults (the date is saved with the profile). An under-18 date is recorded and the account can never finish onboarding.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "birthDate": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD"
+                  }
+                },
+                "required": [
+                  "birthDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "18 or over"
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: not a real date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "UNDERAGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/consents": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Your consent history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consent records, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
                       "type": "object",
                       "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "displayName": {
-                          "type": "string"
-                        },
-                        "goals": {
+                        "items": {
                           "type": "array",
                           "items": {
-                            "type": "string"
-                          }
-                        },
-                        "interests": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": [
+                                  "self-identification"
+                                ]
+                              },
+                              "version": {
+                                "type": "string"
+                              },
+                              "grantedAt": {
+                                "type": "string"
+                              },
+                              "withdrawnAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "version",
+                              "grantedAt",
+                              "withdrawnAt"
+                            ]
                           }
                         }
                       },
                       "required": [
-                        "id",
-                        "displayName",
-                        "goals",
-                        "interests"
+                        "items"
                       ]
                     },
                     "meta": {
@@ -1503,8 +2260,226 @@
               }
             }
           },
-          "404": {
-            "description": "PROFILE_NOT_FOUND: no profile yet.",
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/self-identification": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Your optional self-identification (only you can read it)",
+        "description": "Special category data held only under explicit consent. Never shown on profiles and never used for discovery, matching, AI, analytics or notifications.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Answer or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SelfIdentification"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Save your self-identification with explicit consent",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "identities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "black",
+                        "redhead"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "consentVersion": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "identities",
+                  "consentVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SelfIdentification"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONSENT_OUTDATED: show the current explanation (details.version) and ask again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Withdraw consent and delete your answer now",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Withdrawn and deleted (also when there was nothing saved)"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1532,7 +2507,7 @@
           "Discovery"
         ],
         "summary": "Profiles to consider",
-        "description": "Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue).",
+        "description": "Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue). Needs a finished profile (409 PROFILE_REQUIRED).",
         "security": [
           {
             "bearerAuth": []
@@ -1609,6 +2584,16 @@
           },
           "403": {
             "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PROFILE_REQUIRED: finish onboarding first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1749,7 +2734,7 @@
             }
           },
           "409": {
-            "description": "Already decided differently, or REQUEST_IN_PROGRESS.",
+            "description": "Already decided differently, REQUEST_IN_PROGRESS, or PROFILE_REQUIRED.",
             "content": {
               "application/json": {
                 "schema": {

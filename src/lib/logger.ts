@@ -22,6 +22,8 @@ export const REDACT_PATHS = [
   '*.authorization',
   '*.email',
   '*.dateOfBirth',
+  '*.birthDate',
+  '*.identities',
   '*.connectionString',
   '*.uri',
 ];

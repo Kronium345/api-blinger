@@ -10,7 +10,7 @@ export const ProfileSchema = z
     areaLabel: z.string().openapi({ description: 'Coarse area; never coordinates.' }),
     bio: z.string(),
     goals: z.array(z.enum(['long-term', 'something-casual', 'new-friends', 'figuring-it-out'])),
-    interests: z.array(z.string()),
+    interests: z.array(z.string()).openapi({ description: 'Curated interests, then the member’s own tags.' }),
     prompt: z.object({ question: z.string(), answer: z.string() }).optional(),
     photos: z.array(z.object({ id: z.string(), url: z.string(), alt: z.string() })),
     illustration: z.object({ seed: z.number() }).optional(),
@@ -23,35 +23,11 @@ const json = (schema: z.ZodType) => ({ content: { 'application/json': { schema }
 export function registerMatchingDocs(registry: OpenAPIRegistry) {
   registry.registerPath({
     method: 'get',
-    path: '/api/v1/profiles/me',
-    tags: ['Discovery'],
-    summary: 'Own profile (what Common Ground compares)',
-    security: bearer,
-    responses: {
-      200: {
-        description: 'Profile',
-        ...json(
-          dataEnvelope(
-            z.object({
-              id: z.string(),
-              displayName: z.string(),
-              goals: z.array(z.string()),
-              interests: z.array(z.string()),
-            }),
-          ),
-        ),
-      },
-      404: errorResponse('PROFILE_NOT_FOUND: no profile yet.'),
-      ...authErrors,
-    },
-  });
-  registry.registerPath({
-    method: 'get',
     path: '/api/v1/discovery',
     tags: ['Discovery'],
     summary: 'Profiles to consider',
     description:
-      'Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue).',
+      'Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue). Needs a finished profile (409 PROFILE_REQUIRED).',
     security: bearer,
     request: { query: z.object({ cursor: z.string().optional(), limit: z.number().int().optional() }) },
     responses: {
@@ -59,6 +35,7 @@ export function registerMatchingDocs(registry: OpenAPIRegistry) {
         description: 'Page',
         ...json(dataEnvelope(z.object({ items: z.array(ProfileSchema), nextCursor: z.string().nullable() }))),
       },
+      409: errorResponse('PROFILE_REQUIRED: finish onboarding first.'),
       ...authErrors,
     },
   });
@@ -79,7 +56,7 @@ export function registerMatchingDocs(registry: OpenAPIRegistry) {
         ...json(dataEnvelope(z.object({ matched: z.boolean(), matchId: z.string().nullable() }))),
       },
       404: errorResponse('The profile is not available.'),
-      409: errorResponse('Already decided differently, or REQUEST_IN_PROGRESS.'),
+      409: errorResponse('Already decided differently, REQUEST_IN_PROGRESS, or PROFILE_REQUIRED.'),
       ...authErrors,
       429: errorResponse('QUOTA_EXCEEDED (details: feature, window, limit, resetAt) or rate limited.'),
     },

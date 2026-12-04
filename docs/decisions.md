@@ -75,10 +75,9 @@ store is required before scaling to more instances.
 
 ## Discovery, likes and safety (decided 2026-12-04)
 
-- Profiles are keyed by user ID and hold only what other members may see (age, coarse area, goals, interests,
-  prompt). There is no onboarding yet, so the only profiles are FICTIONAL fixtures from `npm run db:seed`,
-  which refuses production; production never serves `isFixture` profiles. **No real member data until
-  onboarding, adult-eligibility checks and moderation exist.**
+- Profiles are keyed by user ID and hold what other members may see (age, coarse area, goals, interests,
+  prompt) plus the private `birthDate`. Production never serves `isFixture` profiles; `npm run db:seed`
+  refuses production. Onboarding now exists (next section); moderation does not yet.
 - `GET /discovery` excludes self, decided profiles and blocks in both directions; 10 a page (20 with
   `expandedCuratedQueue`). The `$nin` exclusion list grows with decisions: fine for the pilot, revisit with a
   precomputed queue before scale.
@@ -94,6 +93,35 @@ store is required before scaling to more instances.
 
 The earlier conflicts table with the mobile app is resolved: the app now uses `/api/v1`, the `{ data }` envelope,
 `/profiles/me`, `/auth/:provider`, `/auth/refresh`, `/auth/logout { refreshToken }` and `{ targetId, action }`.
+
+## Profiles, consent and self-identification (decided 2026-12-04)
+
+- **Onboarding** ends with `PUT /profiles/me`, which creates the profile, records the Terms version accepted
+  (`agreements`, a contract, not consent) and moves the user from `pending` to `active` in one transaction.
+  Discovery and likes return 409 `PROFILE_REQUIRED` until then. Spark Coach is not gated (it is metered and the
+  app only offers it after onboarding).
+- **Age:** the birth date is self-declared, stored only on the profile (`select: false`), returned only to its
+  owner, and locked after creation (`DOB_LOCKED`; changes go through support). Others see an age worked out on
+  each read with the UK date (29 February birthdays count on 1 March). Under 18: 403 `UNDERAGE`, eligibility is
+  set to `failed`, and the account can never finish onboarding. **A self-declared DOB is not proof of age;
+  proportionate age assurance is still an open release gate.**
+- **Area:** a server list of UK town and city centres (`profile-options.ts`). The app finds the nearest on the
+  device and sends only the `areaId`; coordinates are never sent or stored.
+- **Interests:** 3–10 from the curated list, of which up to 3 can be the member's own tags.
+- **Text checks (stopgap, not moderation):** names, bios, prompt answers and custom tags are refused if they
+  contain links, @handles, phone numbers or blocklisted words (`text-guards.ts`): `INVALID_TEXT` /
+  `INVALID_INTEREST`. **Risk:** custom tags and bios are unmoderated until the moderation plan; reports from
+  cards are the only other control.
+- **Self-identification** (special category data, UK GDPR Article 9(2)(a) explicit consent): optional, never
+  required for anything. Stored only in `self_identifications`, keyed by user, with the consent it was given
+  under; only the owner can read it. ISOLATION: no module but consent and account deletion may touch it
+  (enforced by `tests/unit/self-identification-isolation.test.ts`), so it is never shown, matched, ranked,
+  logged (`*.identities` redacted), or sent to AI, analytics or notifications. Withdrawal hard-deletes the
+  answer at once and stamps `withdrawnAt` on the consent; saving again creates a new consent. It has **no
+  product use yet**; a DPIA and qualified legal review are required before real members use it.
+- **Deletion:** requesting deletion removes self-identification immediately; the deletion job removes the
+  profile, agreements and consent records. Nothing is kept after deletion except pseudonymous billing records
+  and reports (as before).
 
 ## Other notes
 

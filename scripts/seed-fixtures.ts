@@ -2,6 +2,7 @@ import { loadConfig } from '../src/config/index.js';
 import { createDatabase } from '../src/database/mongo.js';
 import { createModels } from '../src/database/models.js';
 import { createLogger } from '../src/lib/logger.js';
+import { AGREEMENT_VERSION } from '../src/modules/profiles/profile-options.js';
 
 /**
  * FICTIONAL FIXTURES — NOT REAL PEOPLE. Seeds eight invented profiles (the same ones the app's demo
@@ -115,15 +116,35 @@ const FIXTURES = [
     104,
   ],
 ] as const;
-const LIKES_NEW_MEMBERS = new Set(['01', '04', '07']);
-
-const forIndex = process.argv.indexOf('--for');
-const forUser = forIndex > -1 ? process.argv[forIndex + 1] : undefined;
-
 const logger = createLogger({ level: 'info' });
 const database = createDatabase(config.mongo, logger);
 await database.connect();
 const models = createModels(database.connection);
+/** Fixture area labels mapped to the server's area list. */
+const AREA_IDS: Record<string, string> = {
+  'South London': 'south-london',
+  Manchester: 'manchester',
+  Birmingham: 'birmingham',
+  Glasgow: 'glasgow',
+  Leeds: 'leeds',
+  Bristol: 'bristol',
+  Cardiff: 'cardiff',
+  Edinburgh: 'edinburgh',
+};
+
+/** A fixed birth date that gives the fixture its listed age on the seed day. */
+function birthDateFor(age: number): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear() - age, 0, 1));
+}
+
+// Fixture documents seeded before onboarding stored a fixed `age`; it is now worked out from birthDate.
+await database.connection.collection('profiles').updateMany({ isFixture: true }, { $unset: { age: '' } });
+
+const LIKES_NEW_MEMBERS = new Set(['01', '04', '07']);
+
+const forIndex = process.argv.indexOf('--for');
+const forUser = forIndex > -1 ? process.argv[forIndex + 1] : undefined;
 
 for (const [n, displayName, age, areaLabel, bio, goals, interests, question, answer, seed] of FIXTURES) {
   const id = `fixture-${n}`;
@@ -137,7 +158,8 @@ for (const [n, displayName, age, areaLabel, bio, goals, interests, question, ans
     {
       $set: {
         displayName,
-        age,
+        birthDate: birthDateFor(age),
+        areaId: AREA_IDS[areaLabel] ?? 'central-london',
         areaLabel,
         bio,
         goals: [...goals],
@@ -163,13 +185,21 @@ if (forUser) {
   if (!(await models.User.exists({ _id: forUser }))) {
     logger.warn({ forUser }, 'No such user: sign in once first (GET /users/me), then re-run with its id');
   } else {
+    // Skips onboarding for this dev account: active, with a FICTIONAL profile and the current Terms.
+    await models.User.updateOne({ _id: forUser, status: 'pending' }, { $set: { status: 'active' } });
+    await models.Agreement.updateOne(
+      { userId: forUser, document: 'terms', version: AGREEMENT_VERSION },
+      { $setOnInsert: { acceptedAt: new Date() } },
+      { upsert: true },
+    );
     await models.Profile.updateOne(
       { _id: forUser },
       {
         $setOnInsert: {
           displayName: 'You (dev)',
-          age: 30,
-          areaLabel: 'London',
+          birthDate: birthDateFor(30),
+          areaId: 'central-london',
+          areaLabel: 'Central London',
           goals: ['long-term', 'new-friends'],
           interests: ['Live music', 'Cooking', 'Hiking', 'Film photography', 'Board games'],
           isFixture: true,

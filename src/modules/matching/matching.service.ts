@@ -5,8 +5,8 @@ import { AppError, ErrorCode } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
 import {
   PROFILE_FIELDS,
-  toProfileView,
   type ProfileLean,
+  type ProfileView,
   type ProfilesService,
 } from '../profiles/profiles.service.js';
 import type { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
@@ -131,7 +131,7 @@ export function createMatchingService(deps: {
         .lean<ProfileLean[]>();
       const page = rows.slice(0, limit);
       return {
-        items: page.map(toProfileView),
+        items: page.map((p) => profiles.view(p)),
         nextCursor: rows.length > limit ? (page.at(-1)?._id ?? null) : null,
       };
     },
@@ -216,7 +216,9 @@ export function createMatchingService(deps: {
         .lean<ProfileLean[]>();
       return {
         count: showable.length,
-        profiles: caps.incomingLikesList ? showable.slice(0, RECEIVED_PAGE).map(toProfileView) : null,
+        profiles: caps.incomingLikesList
+          ? showable.slice(0, RECEIVED_PAGE).map((p) => profiles.view(p))
+          : null,
       };
     },
 
@@ -236,14 +238,14 @@ export function createMatchingService(deps: {
           action: last?.action ?? null,
         }),
       });
-      if (reserved.kind === 'replay') return reserved.result as { profile: ReturnType<typeof toProfileView> };
+      if (reserved.kind === 'replay') return reserved.result as { profile: ProfileView };
       try {
         const profile = last?.action === 'pass' ? await showableProfile(last.targetId) : null;
         if (!last || !profile || (await isBlockedEitherWay(user.id, last.targetId))) {
           throw new AppError(422, ErrorCode.NOTHING_TO_UNDO, 'There is no pass to bring back.');
         }
         await models.Decision.deleteOne({ _id: last._id, action: 'pass' });
-        const result = { profile: toProfileView(profile) };
+        const result = { profile: profiles.view(profile) };
         await usage.commit(reserved.reservation, { result });
         return result;
       } catch (error) {

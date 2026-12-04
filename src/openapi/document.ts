@@ -1,5 +1,7 @@
 import { registerAuthDocs } from '../modules/auth/auth.openapi.js';
 import { registerMatchingDocs } from '../modules/matching/matching.openapi.js';
+import { registerConsentDocs } from '../modules/consent/consent.openapi.js';
+import { registerProfilesDocs } from '../modules/profiles/profiles.openapi.js';
 import { registerSafetyDocs } from '../modules/safety/safety.openapi.js';
 import { registerHealthDocs } from '../modules/health/health.openapi.js';
 import { registerMetaDocs } from '../modules/meta/meta.openapi.js';
@@ -18,6 +20,8 @@ export const docsRegistrars: DocsRegistrar[] = [
   registerUsersDocs,
   registerSubscriptionsDocs,
   registerUsageDocs,
+  registerProfilesDocs,
+  registerConsentDocs,
   registerMatchingDocs,
   registerSafetyDocs,
   registerAiDocs,

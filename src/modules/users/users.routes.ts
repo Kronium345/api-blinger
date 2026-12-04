@@ -15,7 +15,7 @@ export function toMeView(user: CurrentUser) {
     // Opaque RevenueCat customer ID. The app passes it to Purchases.logIn(); it is never sent back to us.
     billingId: user.billingId,
     status: user.status,
-    onboarding: { profileComplete: false },
+    onboarding: { profileComplete: user.status === 'active' || user.status === 'suspended' },
     eligibility: {
       adult: user.adultEligibility.status,
       adultVerifiedAt: user.adultEligibility.verifiedAt?.toISOString() ?? null,

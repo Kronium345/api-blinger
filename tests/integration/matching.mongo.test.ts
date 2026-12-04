@@ -87,15 +87,16 @@ async function userId(app: App, s: Session): Promise<string> {
     .id;
 }
 
-/** A signed-in member with a visible profile (profiles are seeded until onboarding exists). */
+/** A signed-in member who has finished onboarding (status active, with a visible profile). */
 async function member(ctx: ReturnType<typeof makeApp>, name: string) {
   const session = await signIn(ctx.app, name);
   const id = await userId(ctx.app, session);
+  await ctx.services.models.User.updateOne({ _id: id }, { $set: { status: 'active' } });
   await ctx.services.models.Profile.create([
     {
       _id: id,
       displayName: name,
-      age: 30,
+      birthDate: new Date('1995-06-01T00:00:00Z'),
       areaLabel: 'Test Area',
       goals: ['long-term'],
       interests: ['Cooking'],
@@ -236,13 +237,18 @@ describe('discovery, likes and matches', () => {
     // Targets need no session (and 26 sign-ins would trip the sign-in rate limit).
     const targets = Array.from({ length: 26 }, (_, i) => ({ id: `fixture-t${i}` }));
     await ctx.services.models.User.create(
-      targets.map((t) => ({ _id: t.id, providerIssuer: 'fixture', providerSubject: t.id, status: 'active' as const })),
+      targets.map((t) => ({
+        _id: t.id,
+        providerIssuer: 'fixture',
+        providerSubject: t.id,
+        status: 'active' as const,
+      })),
     );
     await ctx.services.models.Profile.create(
       targets.map((t) => ({
         _id: t.id,
         displayName: t.id,
-        age: 30,
+        birthDate: new Date('1995-06-01T00:00:00Z'),
         areaLabel: 'Test Area',
         isFixture: true,
       })),

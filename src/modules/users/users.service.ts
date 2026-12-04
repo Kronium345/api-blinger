@@ -132,6 +132,8 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
           );
           // The member disappears from discovery and likes at once.
           await models.Profile.updateOne({ _id: userId }, { $set: { visible: false } }, { session });
+          // Special category data goes at once, not when the deletion job runs.
+          await models.SelfIdentification.deleteOne({ _id: userId }, { session });
           if (!updated) {
             const current = await models.User.findById(userId, null, { session }).lean<
               UserLean & { deletionRequestedAt?: Date }
@@ -166,6 +168,9 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
       await models.UsageCounter.deleteMany({ userId });
       await models.RefreshSession.deleteMany({ userId });
       await models.Profile.deleteOne({ _id: userId });
+      await models.Agreement.deleteMany({ userId });
+      await models.SelfIdentification.deleteOne({ _id: userId });
+      await models.Consent.deleteMany({ userId });
       await models.Decision.deleteMany({ $or: [{ actorId: userId }, { targetId: userId }] });
       await models.Block.deleteMany({ $or: [{ blockerId: userId }, { blockedId: userId }] });
       await models.Match.updateMany(

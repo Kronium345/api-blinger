@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { sendData } from '../../lib/http.js';
 import { requireIdempotencyKey } from '../../middleware/idempotency.js';
 import { validate } from '../../middleware/validate.js';
-import { getActor } from '../auth/authenticate.js';
-import type { ProfilesService } from '../profiles/profiles.service.js';
+import { getActor, requireActive } from '../auth/authenticate.js';
 import type { MatchingService } from './matching.service.js';
 
 const id = z
@@ -20,37 +19,36 @@ export const DecisionBody = z.strictObject({ targetId: id, action: z.enum(['like
 
 type Validated<T> = { body: T; query: T; params: T };
 
-export function matchingRouter(deps: {
-  matching: MatchingService;
-  profiles: ProfilesService;
-  auth: RequestHandler;
-}): Router {
+export function matchingRouter(deps: { matching: MatchingService; auth: RequestHandler }): Router {
   const router = Router();
   const noStore: RequestHandler = (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
   };
 
-  router.get('/profiles/me', deps.auth, noStore, async (_req, res) => {
-    sendData(res, await deps.profiles.getMine(getActor(res).user.id));
-  });
+  router.get(
+    '/discovery',
+    deps.auth,
+    requireActive,
+    noStore,
+    validate({ query: DiscoveryQuery }),
+    async (_req, res) => {
+      const { query } = res.locals.validated as Validated<z.infer<typeof DiscoveryQuery>>;
+      sendData(res, await deps.matching.discover(getActor(res).user, query));
+    },
+  );
 
-  router.get('/discovery', deps.auth, noStore, validate({ query: DiscoveryQuery }), async (_req, res) => {
-    const { query } = res.locals.validated as Validated<z.infer<typeof DiscoveryQuery>>;
-    sendData(res, await deps.matching.discover(getActor(res).user, query));
-  });
-
-  router.post('/likes', deps.auth, validate({ body: DecisionBody }), async (req, res) => {
+  router.post('/likes', deps.auth, requireActive, validate({ body: DecisionBody }), async (req, res) => {
     const idempotencyKey = requireIdempotencyKey(req);
     const { body } = res.locals.validated as Validated<z.infer<typeof DecisionBody>>;
     sendData(res, await deps.matching.decide(getActor(res).user, { ...body, idempotencyKey }));
   });
 
-  router.get('/likes/received', deps.auth, noStore, async (_req, res) => {
+  router.get('/likes/received', deps.auth, requireActive, noStore, async (_req, res) => {
     sendData(res, await deps.matching.received(getActor(res).user));
   });
 
-  router.post('/likes/undo', deps.auth, async (req, res) => {
+  router.post('/likes/undo', deps.auth, requireActive, async (req, res) => {
     const idempotencyKey = requireIdempotencyKey(req);
     sendData(res, await deps.matching.undo(getActor(res).user, { idempotencyKey }));
   });

@@ -9,21 +9,28 @@ export const RELATIONSHIP_GOALS = [
 export type RelationshipGoal = (typeof RELATIONSHIP_GOALS)[number];
 
 /**
- * Discovery profile, keyed by the user ID. Holds only what other members may see: age (never DOB),
- * a coarse area label (never coordinates), goals, interests and one prompt. Self-identification is not
- * stored here. `visible` is false while the account is suspended or being deleted.
+ * Discovery profile, keyed by the user ID. Other members see only the age (worked out from the
+ * private `birthDate`, which is never sent to anyone but its owner), a coarse area from the server
+ * list (never coordinates), goals, interests and one prompt. Self-identification is NEVER stored here
+ * (see the self-identification module). `visible` is false while the account is being deleted.
  * `isFixture` marks FICTIONAL seed profiles, which are never served in production.
  */
 export const profileSchema = new Schema(
   {
     _id: { type: String, required: true },
     displayName: { type: String, required: true, maxlength: 40 },
-    age: { type: Number, required: true, min: 18, max: 120 },
+    birthDate: { type: Date, select: false },
+    areaId: { type: String, maxlength: 40 },
     areaLabel: { type: String, required: true, maxlength: 60 },
     bio: { type: String, default: '', maxlength: 500 },
     goals: { type: [String], enum: RELATIONSHIP_GOALS, default: [] },
     interests: { type: [String], default: [] },
-    prompt: { question: { type: String, maxlength: 120 }, answer: { type: String, maxlength: 300 } },
+    customInterests: { type: [String], default: [] },
+    prompt: {
+      questionId: { type: String, maxlength: 40 },
+      question: { type: String, maxlength: 120 },
+      answer: { type: String, maxlength: 300 },
+    },
     illustrationSeed: { type: Number },
     isFixture: { type: Boolean, required: true, default: false },
     visible: { type: Boolean, required: true, default: true },
@@ -31,3 +38,15 @@ export const profileSchema = new Schema(
   { timestamps: true, strict: 'throw', versionKey: false },
 );
 profileSchema.index({ visible: 1, isFixture: 1, _id: 1 });
+
+/** Which version of the Terms and Community Guidelines a member accepted, and when (a contract, not consent). */
+export const agreementSchema = new Schema(
+  {
+    userId: { type: String, required: true },
+    document: { type: String, required: true, enum: ['terms'] },
+    version: { type: String, required: true, maxlength: 20 },
+    acceptedAt: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false },
+);
+agreementSchema.index({ userId: 1, document: 1, version: 1 }, { unique: true });

@@ -36,6 +36,7 @@ import {
   createSubscriptionsService,
   type SubscriptionsService,
 } from './modules/subscriptions/subscriptions.service.js';
+import { createConsentService, type ConsentService } from './modules/consent/consent.service.js';
 import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
 import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
 import { createSafetyService, type SafetyService } from './modules/safety/safety.service.js';
@@ -70,6 +71,7 @@ export interface Services {
   subscriptions: SubscriptionsService;
   usage: UsageService;
   profiles: ProfilesService;
+  consent: ConsentService;
   matching: MatchingService;
   safety: SafetyService;
   ai: AiService;
@@ -199,7 +201,8 @@ export function createServices(deps: {
     logger,
   });
   const usage = createUsageService({ models, subscriptions, clock });
-  const profiles = createProfilesService({ models, isProduction: config.isProduction });
+  const profiles = createProfilesService({ models, clock, isProduction: config.isProduction });
+  const consent = createConsentService({ models, clock });
   const matching = createMatchingService({ models, profiles, subscriptions, usage, logger });
   const safety = createSafetyService({ models, clock, logger });
   const ai = createAiService({
@@ -232,5 +235,18 @@ export function createServices(deps: {
       await usage.recoverExpiredLeases();
     },
   });
-  return { models, users, auth, subscriptions, usage, profiles, matching, safety, ai, webhook, worker };
+  return {
+    models,
+    users,
+    auth,
+    subscriptions,
+    usage,
+    profiles,
+    consent,
+    matching,
+    safety,
+    ai,
+    webhook,
+    worker,
+  };
 }

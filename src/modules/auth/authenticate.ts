@@ -40,6 +40,14 @@ export function authenticate(
   };
 }
 
+/** For features that need a finished profile (discovery, likes): 409 PROFILE_REQUIRED until onboarding is done. */
+export const requireActive: RequestHandler = (_req, res, next) => {
+  if (getActor(res).user.status !== 'active') {
+    throw new AppError(409, ErrorCode.PROFILE_REQUIRED, 'Finish setting up your profile first.');
+  }
+  next();
+};
+
 export function getActor(res: Response): Actor {
   const actor = res.locals.actor as Actor | undefined;
   if (!actor) throw AppError.unauthenticated();
