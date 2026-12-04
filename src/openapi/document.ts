@@ -1,9 +1,22 @@
 import { registerHealthDocs } from '../modules/health/health.openapi.js';
 import { registerMetaDocs } from '../modules/meta/meta.openapi.js';
+import { registerAiDocs } from '../modules/ai/ai.openapi.js';
+import { registerSubscriptionsDocs } from '../modules/subscriptions/subscriptions.openapi.js';
+import { registerUsageDocs } from '../modules/usage/usage.openapi.js';
+import { registerUsersDocs } from '../modules/users/users.openapi.js';
+import { registerWebhooksDocs } from '../modules/webhooks/webhooks.openapi.js';
 import { buildOpenApiDocument, type DocsRegistrar } from './registry.js';
 
 /** Every module that exposes routes adds its registrar here. The document is the API source of truth. */
-export const docsRegistrars: DocsRegistrar[] = [registerHealthDocs, registerMetaDocs];
+export const docsRegistrars: DocsRegistrar[] = [
+  registerHealthDocs,
+  registerMetaDocs,
+  registerUsersDocs,
+  registerSubscriptionsDocs,
+  registerUsageDocs,
+  registerAiDocs,
+  registerWebhooksDocs,
+];
 
 export function createOpenApiDocument(serverUrl?: string) {
   return buildOpenApiDocument(docsRegistrars, serverUrl);

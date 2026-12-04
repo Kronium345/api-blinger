@@ -6,6 +6,8 @@ import { withTimeout } from '../lib/with-timeout.js';
 // untrusted input are neutralised (wrapped in $eq). Routes still validate input with Zod allowlists.
 mongoose.set('strictQuery', true);
 mongoose.set('sanitizeFilter', true);
+// Fail fast instead of queueing operations forever while disconnected.
+mongoose.set('bufferCommands', false);
 
 export interface DatabaseOptions {
   uri: string;
@@ -83,6 +85,24 @@ export function createDatabase(options: DatabaseOptions, logger: Logger): Databa
         return false;
       }
     },
+  };
+}
+
+/**
+ * Safe description of where a URI points: scheme, hosts and database, never credentials or options.
+ * Used in startup diagnostics so a bad MONGODB_URI (e.g. localhost on a cloud host) is obvious.
+ */
+export function describeMongoUri(uri: string): {
+  scheme: string;
+  hosts: string[];
+  database: string | undefined;
+} {
+  const match = /^(mongodb(?:\+srv)?):\/\/(?:[^@/]*@)?([^/?]*)(?:\/([^?]*))?/i.exec(uri);
+  if (!match) return { scheme: 'unknown', hosts: [], database: undefined };
+  return {
+    scheme: match[1] ?? 'unknown',
+    hosts: (match[2] ?? '').split(',').filter(Boolean),
+    database: match[3] || undefined,
   };
 }
 

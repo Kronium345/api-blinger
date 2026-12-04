@@ -84,7 +84,18 @@ describe('config', () => {
       expect.stringContaining('API_DOCS_ENABLED'),
     ]);
     expect(problems({ ...prod, REVENUECAT_SECRET_API_KEY: 'sk_fictional' })).toEqual([
+      expect.stringContaining('REVENUECAT_PROJECT_ID'),
       expect.stringContaining('REVENUECAT_WEBHOOK_AUTH'),
+    ]);
+    expect(
+      problems({
+        ...prod,
+        REVENUECAT_SECRET_API_KEY: 'sk_fictional',
+        REVENUECAT_PROJECT_ID: 'proj_fictional',
+      }),
+    ).toEqual([expect.stringContaining('REVENUECAT_WEBHOOK_AUTH')]);
+    expect(problems({ ...base, AUTH_ISSUER: 'https://auth.fictional.test/' })).toEqual([
+      expect.stringContaining('AUTH_JWKS_URL'),
     ]);
   });
 

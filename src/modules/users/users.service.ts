@@ -1,0 +1,137 @@
+import { trusted } from 'mongoose';
+import type { Models } from '../../database/models.js';
+import { enqueue, isDuplicateKey } from '../../jobs/outbox.js';
+import type { Clock } from '../../lib/clock.js';
+import { AppError } from '../../lib/errors.js';
+import type { VerifiedAccessToken } from '../auth/access-token.js';
+import type { UserStatus } from './user.model.js';
+
+export const DELETE_USER_JOB = 'user.delete';
+
+/** The server-side view of the signed-in user. Never contains provider identity or email. */
+export interface CurrentUser {
+  id: string;
+  billingId: string;
+  status: UserStatus;
+  roles: string[];
+  adultEligibility: { status: 'unverified' | 'verified' | 'failed'; verifiedAt: Date | null };
+  createdAt: Date;
+}
+
+interface UserLean {
+  _id: string;
+  billingId: string;
+  status: UserStatus;
+  roles?: string[];
+  adultEligibility?: { status?: string | null; verifiedAt?: Date | null } | null;
+  createdAt?: Date;
+}
+
+function toCurrentUser(doc: UserLean): CurrentUser {
+  const status = doc.adultEligibility?.status;
+  return {
+    id: doc._id,
+    billingId: doc.billingId,
+    status: doc.status,
+    roles: doc.roles ?? [],
+    adultEligibility: {
+      status: status === 'verified' || status === 'failed' ? status : 'unverified',
+      verifiedAt: doc.adultEligibility?.verifiedAt ?? null,
+    },
+    createdAt: doc.createdAt ?? new Date(0),
+  };
+}
+
+export function createUsersService(deps: { models: Models; clock: Clock }) {
+  const { models, clock } = deps;
+
+  return {
+    /**
+     * Map a verified token to the internal user, creating the account on first sign-in.
+     * Concurrent first requests converge on one user via the unique (issuer, subject) index.
+     */
+    async resolve(token: VerifiedAccessToken): Promise<CurrentUser> {
+      const filter = { providerIssuer: token.issuer, providerSubject: token.subject };
+      const existing = await models.User.findOne(filter).lean<UserLean>();
+      if (existing) return toCurrentUser(existing);
+      try {
+        const [created] = await models.User.create([{ ...filter, status: 'pending' }]);
+        if (!created) throw new Error('user create returned nothing');
+        return toCurrentUser(created.toObject());
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        const winner = await models.User.findOne(filter).lean<UserLean>();
+        if (!winner) throw error;
+        return toCurrentUser(winner);
+      }
+    },
+
+    async findByBillingId(billingId: string): Promise<CurrentUser | null> {
+      const doc = await models.User.findOne({ billingId }).lean<UserLean>();
+      return doc ? toCurrentUser(doc) : null;
+    },
+
+    /**
+     * Disable the account immediately and queue durable deletion, atomically. Idempotent: a second
+     * request while deletion is pending returns the same state.
+     */
+    async requestDeletion(userId: string): Promise<{ status: 'deleting'; requestedAt: Date }> {
+      const now = clock.now();
+      const session = await models.User.db.startSession();
+      try {
+        let requestedAt = now;
+        await session.withTransaction(async () => {
+          const updated = await models.User.findOneAndUpdate(
+            { _id: userId, status: trusted({ $in: ['pending', 'active', 'suspended'] }) },
+            { $set: { status: 'deleting', deletionRequestedAt: now } },
+            { session, returnDocument: 'after' },
+          ).lean<UserLean & { deletionRequestedAt?: Date }>();
+          if (!updated) {
+            const current = await models.User.findById(userId, null, { session }).lean<
+              UserLean & { deletionRequestedAt?: Date }
+            >();
+            if (current?.status !== 'deleting') throw AppError.notFound();
+            requestedAt = current.deletionRequestedAt ?? now;
+            return;
+          }
+          await enqueue(
+            models,
+            { key: `user-delete:${userId}`, type: DELETE_USER_JOB, payload: { userId } },
+            now,
+            session,
+          );
+        });
+        return { status: 'deleting', requestedAt };
+      } finally {
+        await session.endSession();
+      }
+    },
+
+    /**
+     * Deletion job. Removes personal usage data and tombstones the account: provider identity and email
+     * are erased, so the same sign-in later creates a brand-new account. The billing ID and its minimal
+     * subscription/billing records are retained, pseudonymous, for legal and accounting needs.
+     */
+    async processDeletion(userId: string): Promise<void> {
+      const user = await models.User.findById(userId).lean<UserLean>();
+      if (!user || user.status === 'deleted') return;
+      if (user.status !== 'deleting') throw new Error('user is not pending deletion');
+      await models.UsageOperation.deleteMany({ userId });
+      await models.UsageCounter.deleteMany({ userId });
+      await models.User.updateOne(
+        { _id: userId, status: 'deleting' },
+        {
+          $set: {
+            status: 'deleted',
+            deletedAt: clock.now(),
+            providerSubject: `deleted:${userId}`,
+            roles: [],
+          },
+          $unset: { verifiedEmail: 1, adultEligibility: 1 },
+        },
+      );
+    },
+  };
+}
+
+export type UsersService = ReturnType<typeof createUsersService>;

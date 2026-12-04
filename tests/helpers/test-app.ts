@@ -1,8 +1,9 @@
 import { Writable } from 'node:stream';
+import mongoose from 'mongoose';
 import { vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { loadConfig, type AppConfig } from '../../src/config/index.js';
-import { createProviders, type AppDependencies } from '../../src/container.js';
+import { createProviders, createServices, type AppDependencies } from '../../src/container.js';
 import { fixedClock } from '../../src/lib/clock.js';
 import { createLogger } from '../../src/lib/logger.js';
 
@@ -37,12 +38,22 @@ export function buildTestApp(
   const { logger, lines } = captureLogger();
   const clock = fixedClock('2026-01-15T12:00:00.000Z');
   const database = { ping: vi.fn(() => Promise.resolve(options.dbUp ?? true)) };
+  const providers = createProviders(config, clock);
+  // An unopened connection: fast tests never reach the database (bufferCommands is off, so it fails fast).
+  const services = createServices({
+    config,
+    connection: mongoose.createConnection(),
+    providers,
+    clock,
+    logger,
+  });
   const deps: AppDependencies = {
     config,
     logger,
     clock,
     database,
-    providers: createProviders(config, clock),
+    providers,
+    services,
     runtime: { shuttingDown: false },
     ...options.deps,
   };

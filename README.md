@@ -62,6 +62,8 @@ Stop it with Ctrl+C in its own terminal, or end the leftover `mongod` process.
 | `npm run openapi:generate`        | Write `docs/openapi.json` (CI fails if it is stale)                |
 | `npm run db:local`                | Docker-free local MongoDB replica set on `127.0.0.1:27017`         |
 | `npm run docker:mongo`            | Docker Compose MongoDB replica set on `127.0.0.1:27017`            |
+| `npm run db:indexes`              | Create collections and indexes (production has `autoIndex` off)    |
+| `npm run outbox:replay [type]`    | Re-queue dead-lettered background jobs                             |
 
 `seed:demo` and `migrate` from AGENTS.md are not implemented yet; they arrive with the first models (Phase 2).
 
@@ -96,6 +98,58 @@ docs/                 decisions.md, openapi.json (generated)
 scripts/              generate-openapi.ts, local-mongo.ts
 render.yaml           Render Blueprint (deploy target)
 ```
+
+## Accounts, subscriptions and usage
+
+| Method   | Path                                                                     | Notes                                                                             |
+| -------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `GET`    | `/api/v1/users/me`                                                       | Creates the account on first sign-in; returns the opaque `billingId`              |
+| `DELETE` | `/api/v1/users/me`                                                       | Needs a recent sign-in; disables immediately, deletes in the background (202)     |
+| `GET`    | `/api/v1/subscriptions/me`                                               | Plus state verified with RevenueCat (cached 5 min); 503 if it can't be determined |
+| `POST`   | `/api/v1/subscriptions/sync`                                             | Call after an SDK purchase/restore; re-verifies with RevenueCat; 6/min per user   |
+| `GET`    | `/api/v1/usage/me`                                                       | Likes, undo and Spark Coach quotas with UTC `resetAt`, plus capability flags      |
+| `POST`   | `/api/v1/ai/profile-coach`, `/ai/conversation-coach`, `/ai/date-planner` | Spark Coach; needs `Idempotency-Key`; date planner is Plus                        |
+| `POST`   | `/api/v1/webhooks/revenuecat`                                            | RevenueCat only; `Authorization` must equal `REVENUECAT_WEBHOOK_AUTH`             |
+
+Rules the server enforces:
+
+- **Authentication**: `Authorization: Bearer <access token>`, verified against `AUTH_JWKS_URL` (issuer, audience,
+  signature, expiry). Without those settings, development accepts fictional `mock:<subject>` tokens
+  (`mock:<subject>:fresh` counts as a recent sign-in) and production refuses sign-in.
+- **Billing IDs**: the server generates a random UUID per account and never accepts one from the app. RevenueCat
+  is queried with this ID only.
+- **Plus switches on only after the server confirms it** with RevenueCat (API v2). Client purchase claims are ignored.
+  During a RevenueCat outage, previously verified _unexpired_ Plus is honoured for up to 24 hours. Otherwise premium
+  actions fail closed with 503 while free features keep working.
+- **Webhooks** are stored together with a durable job in one transaction before the 200 response. Duplicates
+  are no-ops. The worker re-reads RevenueCat for every billing ID in the event (including both sides of a
+  transfer), so out-of-order delivery converges on the current state. Events for unknown billing IDs are
+  quarantined, sandbox and production are kept apart, and `REVENUECAT_ALLOWED_APP_IDS` filters apps.
+- **Quotas**: Free gets 25 likes/day and 3 Spark Coach uses/month. Plus gets 75 likes/day, 5 undos/day and
+  40 Spark Coach uses/month (at most 8/day). Passes are never metered. Allowance is reserved atomically
+  before the work, used only on success, and replayed (not re-charged) for a repeated `Idempotency-Key`.
+- **Deletion** tombstones the account, removing provider identity, email and usage data. Pseudonymous billing
+  records stay, keyed by billing ID. It does not cancel store subscriptions, and the response says so.
+
+Background jobs (webhook reconciliation, deletion, expired quota leases) run in-process from a MongoDB outbox.
+`npm run outbox:replay` re-queues dead-lettered jobs. `npm run db:indexes` creates indexes in production,
+where `autoIndex` is off.
+
+### RevenueCat setup
+
+1. In RevenueCat, go to **Project settings → API keys** and create a **v2 secret key** with read permission for
+   customer information (customers and subscriptions). Set it as `REVENUECAT_SECRET_API_KEY` (Render dashboard
+   or local `.env`, never in git), along with `REVENUECAT_PROJECT_ID` (the `proj…` ID).
+2. Generate a random webhook secret (for example `node -e "console.log('Bearer '+require('crypto').randomBytes(32).toString('hex'))"`)
+   and set it as `REVENUECAT_WEBHOOK_AUTH`.
+3. Go to **Integrations → Webhooks** and add `https://<your-api-host>/api/v1/webhooks/revenuecat`. Set the
+   **Authorization header** to exactly the same value, and choose the environment that matches
+   `REVENUECAT_ENVIRONMENT`. Send the test event: it should be recorded as `ignored`.
+4. The entitlement lookup key must be `blinger_plus`.
+
+Mobile app: call `GET /users/me`, then `Purchases.logIn(billingId)` before purchasing. After a purchase or
+restore, call `POST /subscriptions/sync` and use its response. Gate features on `/subscriptions/me` and
+`/usage/me`, not on SDK customer info.
 
 ## API conventions
 
@@ -157,7 +211,17 @@ One-time setup (not done yet; each step needs your accounts and approval):
    - `MONGODB_URI`: the Atlas `mongodb+srv://` string, with a dedicated database such as `blinger_prod`
    - `PUBLIC_API_URL`: the `https://…onrender.com` URL or a custom domain
    - `CORS_ORIGINS`: leave empty unless a browser client needs it (the native app does not)
+   - When ready: `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, and the RevenueCat values (see "RevenueCat setup")
 4. Copy **Settings → Deploy Hook** into the GitHub repo secret `RENDER_DEPLOY_HOOK_URL`.
+
+**"Could not connect to MongoDB at startup" on Render.** The log line includes `target.hosts` (never
+credentials) and a `hint`. Typical causes:
+
+- `MONGODB_URI` points at `localhost`, `127.0.0.1` or `mongo`, which only exist on your machine
+- Atlas **Network Access** doesn't allow Render (add `0.0.0.0/0` on the free plan)
+- the wrong database user or password; URL-encode special characters in the password
+- `"env":"development"` in the log means the service wasn't created from the Blueprint, so `NODE_ENV=production`
+  and the other `render.yaml` values are missing. Add them, or recreate the service via **New → Blueprint**.
 
 `TRUST_PROXY=1` assumes Render's single load balancer. After the first deploy, confirm that rate limiting keys
 on the client IP rather than the proxy's. Production config fails closed: integrations without a real adapter

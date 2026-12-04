@@ -1,8 +1,8 @@
 import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config/index.js';
-import { createProviders, type RuntimeState } from './container.js';
-import { createDatabase } from './database/mongo.js';
+import { createProviders, createServices, type RuntimeState } from './container.js';
+import { createDatabase, describeMongoUri, redactUri } from './database/mongo.js';
 import { systemClock } from './lib/clock.js';
 import { createLogger } from './lib/logger.js';
 
@@ -30,18 +30,35 @@ async function main(): Promise<void> {
   try {
     await database.connect();
   } catch (error) {
-    logger.fatal({ errName: (error as Error).name }, 'Could not connect to MongoDB at startup');
+    const target = describeMongoUri(config.mongo.uri);
+    const localOnly = target.hosts.some((host) =>
+      /^(localhost|127\.0\.0\.1|\[::1\]|mongo)(:\d+)?$/i.test(host),
+    );
+    logger.fatal(
+      {
+        errName: (error as Error).name,
+        errMessage: redactUri((error as Error).message).slice(0, 300),
+        target,
+        hint: localOnly
+          ? 'MONGODB_URI points at a local-only host; on a cloud host set it to a reachable cluster (e.g. Atlas)'
+          : 'Check the host is reachable from this machine, the database user and password, and any IP access list',
+      },
+      'Could not connect to MongoDB at startup',
+    );
     process.exit(1);
   }
 
-  const app = createApp({
+  const providers = createProviders(config, systemClock);
+  const services = createServices({
     config,
-    logger,
+    connection: database.connection,
+    providers,
     clock: systemClock,
-    database,
-    providers: createProviders(config, systemClock),
-    runtime,
+    logger,
   });
+  const app = createApp({ config, logger, clock: systemClock, database, providers, services, runtime });
+  // Durable background jobs (webhook reconciliation, account deletion, quota lease recovery).
+  services.worker.start();
 
   const server: Server = app.listen(config.port, config.host, () => {
     logger.info({ host: config.host, port: config.port }, 'api-blinger listening');
@@ -62,6 +79,7 @@ async function main(): Promise<void> {
     force.unref();
 
     try {
+      await services.worker.stop();
       await new Promise<void>((resolve, reject) => {
         server.close((error) => {
           if (error) reject(error);

@@ -2,7 +2,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { createProviders } from '../../src/container.js';
+import { createProviders, createServices } from '../../src/container.js';
 import { createDatabase, type Database } from '../../src/database/mongo.js';
 import { systemClock } from '../../src/lib/clock.js';
 import { captureLogger, testConfig } from '../helpers/test-app.js';
@@ -59,12 +59,21 @@ describe('MongoDB connection layer', () => {
 
   it('serves readiness from the real database and reports down after disconnect', async () => {
     const config = testConfig({ MONGODB_URI: uri });
+    const logger = captureLogger().logger;
+    const providers = createProviders(config);
     const app = createApp({
       config,
-      logger: captureLogger().logger,
+      logger,
       clock: systemClock,
       database,
-      providers: createProviders(config),
+      providers,
+      services: createServices({
+        config,
+        connection: database.connection,
+        providers,
+        clock: systemClock,
+        logger,
+      }),
       runtime: { shuttingDown: false },
     });
     await request(app).get('/health/ready').expect(200);

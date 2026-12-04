@@ -113,6 +113,16 @@ export const envSchema = z
       if (!env.OPENAI_MODEL) issue('OPENAI_MODEL', 'is required when AI_ENABLED=true');
       if (env.AI_MONTHLY_BUDGET <= 0) issue('AI_MONTHLY_BUDGET', 'must be > 0 when AI_ENABLED=true');
     }
+    if (env.REVENUECAT_SECRET_API_KEY && !env.REVENUECAT_PROJECT_ID) {
+      issue(
+        'REVENUECAT_PROJECT_ID',
+        'is required when REVENUECAT_SECRET_API_KEY is set (API v2 is project-scoped)',
+      );
+    }
+    const authSet = [env.AUTH_ISSUER, env.AUTH_AUDIENCE, env.AUTH_JWKS_URL].filter(Boolean).length;
+    if (authSet > 0 && authSet < 3) {
+      issue('AUTH_JWKS_URL', 'AUTH_ISSUER, AUTH_AUDIENCE and AUTH_JWKS_URL must be set together');
+    }
     if (env.REVENUECAT_WEBHOOK_AUTH !== undefined && env.REVENUECAT_WEBHOOK_AUTH.length < 32) {
       issue('REVENUECAT_WEBHOOK_AUTH', 'must be at least 32 characters');
     }

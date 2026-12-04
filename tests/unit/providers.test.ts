@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { createProviders } from '../../src/container.js';
 import { createMockAiProvider } from '../../src/integrations/openai/ai.mock.js';
 import { ProviderError } from '../../src/integrations/provider-errors.js';
-import { createMockRevenueCatProvider } from '../../src/integrations/revenuecat/revenuecat.mock.js';
+import {
+  createMockRevenueCatProvider,
+  fictionalPlusSubscription,
+} from '../../src/integrations/revenuecat/revenuecat.mock.js';
 import { PLUS_ENTITLEMENT_ID } from '../../src/integrations/revenuecat/revenuecat.provider.js';
 import { createMockStorageProvider } from '../../src/integrations/storage/storage.mock.js';
 import { fixedClock } from '../../src/lib/clock.js';
@@ -53,31 +56,24 @@ describe('mock identity provider', () => {
 });
 
 describe('mock RevenueCat provider', () => {
-  it('distinguishes never-subscribed, active and outage', async () => {
+  it('distinguishes never-subscribed, active and outage, and filters by environment', async () => {
     const clock = fixedClock('2026-01-15T00:00:00Z');
     const rc = createMockRevenueCatProvider('sandbox', clock);
     const { billingId } = fictionalMembers.rory;
 
-    expect((await rc.getSubscriber(billingId)).activeEntitlements).toEqual([]);
+    expect((await rc.getSubscriber(billingId)).subscriptions).toEqual([]);
 
-    rc.setSubscriber({
-      billingId,
-      activeEntitlements: [
-        {
-          entitlementId: PLUS_ENTITLEMENT_ID,
-          productId: 'blinger_plus_monthly',
-          store: 'app_store',
-          expiresAt: new Date('2026-02-15T00:00:00Z'),
-          willRenew: true,
-          isSandbox: true,
-          billingIssueDetectedAt: null,
-          gracePeriodExpiresAt: null,
-        },
-      ],
-    });
+    rc.setSubscriptions(billingId, [
+      fictionalPlusSubscription({ currentPeriodEndsAt: new Date('2026-02-15T00:00:00Z') }),
+      fictionalPlusSubscription({
+        currentPeriodEndsAt: new Date('2026-02-15T00:00:00Z'),
+        environment: 'production',
+      }),
+    ]);
     const snapshot = await rc.getSubscriber(billingId);
     expect(snapshot.environment).toBe('sandbox');
-    expect(snapshot.activeEntitlements[0]?.entitlementId).toBe('blinger_plus');
+    expect(snapshot.subscriptions).toHaveLength(1);
+    expect(snapshot.subscriptions[0]?.entitlementKeys).toEqual([PLUS_ENTITLEMENT_ID]);
     expect(snapshot.fetchedAt.toISOString()).toBe('2026-01-15T00:00:00.000Z');
 
     rc.setOutage(true);

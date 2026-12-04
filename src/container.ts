@@ -1,9 +1,12 @@
+import type { Connection } from 'mongoose';
 import type { AppConfig } from './config/index.js';
 import type { DatabaseHealth } from './database/mongo.js';
+import { createModels, type Models } from './database/models.js';
 import { createMockAiProvider } from './integrations/openai/ai.mock.js';
 import { disabledAiProvider, type AiProvider } from './integrations/openai/ai.provider.js';
 import { createMockPushProvider } from './integrations/expo/push.mock.js';
 import { disabledPushProvider, type PushProvider } from './integrations/expo/push.provider.js';
+import { createRevenueCatHttpProvider } from './integrations/revenuecat/revenuecat.http.js';
 import { createMockRevenueCatProvider } from './integrations/revenuecat/revenuecat.mock.js';
 import {
   disabledRevenueCatProvider,
@@ -11,12 +14,32 @@ import {
 } from './integrations/revenuecat/revenuecat.provider.js';
 import { createMockStorageProvider } from './integrations/storage/storage.mock.js';
 import { disabledStorageProvider, type StorageProvider } from './integrations/storage/storage.provider.js';
+import { createOutboxWorker, type OutboxWorker } from './jobs/outbox.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import type { Logger } from './lib/logger.js';
+import { createAiService, type AiService } from './modules/ai/ai.service.js';
+import {
+  createJwksAccessTokenVerifier,
+  createMockAccessTokenVerifier,
+  disabledAccessTokenVerifier,
+  type AccessTokenVerifier,
+} from './modules/auth/access-token.js';
 import { createMockIdentityProvider } from './modules/auth/identity-provider.mock.js';
 import { disabledIdentityProvider, type IdentityProvider } from './modules/auth/identity-provider.js';
+import {
+  createSubscriptionsService,
+  type SubscriptionsService,
+} from './modules/subscriptions/subscriptions.service.js';
+import { createUsageService, type UsageService } from './modules/usage/usage.service.js';
+import { createUsersService, DELETE_USER_JOB, type UsersService } from './modules/users/users.service.js';
+import {
+  createRevenueCatWebhookService,
+  RECONCILE_JOB,
+  type RevenueCatWebhookService,
+} from './modules/webhooks/revenuecat-webhook.service.js';
 
 export interface Providers {
+  accessToken: AccessTokenVerifier;
   identity: IdentityProvider;
   storage: StorageProvider;
   revenueCat: RevenueCatProvider;
@@ -29,6 +52,16 @@ export interface RuntimeState {
   shuttingDown: boolean;
 }
 
+export interface Services {
+  models: Models;
+  users: UsersService;
+  subscriptions: SubscriptionsService;
+  usage: UsageService;
+  ai: AiService;
+  webhook: RevenueCatWebhookService;
+  worker: OutboxWorker;
+}
+
 /** Everything the HTTP app needs. Tests build this directly with fakes. */
 export interface AppDependencies {
   config: AppConfig;
@@ -36,30 +69,105 @@ export interface AppDependencies {
   clock: Clock;
   database: DatabaseHealth;
   providers: Providers;
+  services: Services;
   runtime: RuntimeState;
 }
 
 /**
- * Phase 1 provider wiring. No live adapters exist yet, so:
+ * Provider wiring. A live adapter is used only when its credentials are configured; otherwise:
  *  - development/test: in-memory mocks (fictional data, no network, no spend);
- *  - production: disabled adapters that fail closed with "not configured".
- * Real adapters are added per phase behind the same interfaces and only with approval.
+ *  - production: disabled adapters that fail closed.
+ * There is no live AI adapter yet: AI stays mocked (dev) or disabled (production) until approved.
  */
 export function createProviders(config: AppConfig, clock: Clock = systemClock): Providers {
-  if (config.isProduction) {
-    return {
-      identity: disabledIdentityProvider,
-      storage: disabledStorageProvider,
-      revenueCat: disabledRevenueCatProvider,
-      ai: disabledAiProvider,
-      push: disabledPushProvider,
-    };
+  const prod = config.isProduction;
+
+  let accessToken: AccessTokenVerifier;
+  if (config.auth.configured && config.auth.issuer && config.auth.audience && config.auth.jwksUrl) {
+    accessToken = createJwksAccessTokenVerifier({
+      issuer: config.auth.issuer,
+      audience: config.auth.audience,
+      jwks: new URL(config.auth.jwksUrl),
+    });
+  } else {
+    accessToken = prod ? disabledAccessTokenVerifier : createMockAccessTokenVerifier(() => clock.now());
   }
+
+  let revenueCat: RevenueCatProvider;
+  if (
+    config.revenueCat.configured &&
+    config.secrets.REVENUECAT_SECRET_API_KEY &&
+    config.revenueCat.projectId
+  ) {
+    revenueCat = createRevenueCatHttpProvider({
+      secretApiKey: config.secrets.REVENUECAT_SECRET_API_KEY,
+      projectId: config.revenueCat.projectId,
+      environment: config.revenueCat.environment,
+      clock,
+    });
+  } else {
+    revenueCat = prod
+      ? disabledRevenueCatProvider
+      : createMockRevenueCatProvider(config.revenueCat.environment, clock);
+  }
+
   return {
-    identity: createMockIdentityProvider(),
-    storage: createMockStorageProvider(clock),
-    revenueCat: createMockRevenueCatProvider(config.revenueCat.environment, clock),
-    ai: config.ai.enabled ? createMockAiProvider() : disabledAiProvider,
-    push: createMockPushProvider(),
+    accessToken,
+    revenueCat,
+    identity: prod ? disabledIdentityProvider : createMockIdentityProvider(),
+    storage: prod ? disabledStorageProvider : createMockStorageProvider(clock),
+    ai: !prod && config.ai.enabled ? createMockAiProvider() : disabledAiProvider,
+    push: prod ? disabledPushProvider : createMockPushProvider(),
   };
+}
+
+export function createServices(deps: {
+  config: AppConfig;
+  connection: Connection;
+  providers: Providers;
+  clock: Clock;
+  logger: Logger;
+}): Services {
+  const { config, providers, clock, logger } = deps;
+  const models = createModels(deps.connection);
+  const users = createUsersService({ models, clock });
+  const subscriptions = createSubscriptionsService({
+    models,
+    revenueCat: providers.revenueCat,
+    environment: config.revenueCat.environment,
+    clock,
+    logger,
+  });
+  const usage = createUsageService({ models, subscriptions, clock });
+  const ai = createAiService({
+    provider: providers.ai,
+    enabled: config.ai.enabled,
+    usage,
+    subscriptions,
+    clock,
+    logger,
+  });
+  const webhook = createRevenueCatWebhookService({
+    models,
+    users,
+    subscriptions,
+    clock,
+    logger,
+    environment: config.revenueCat.environment,
+    expectedAuthorization: config.secrets.REVENUECAT_WEBHOOK_AUTH,
+    allowedAppIds: config.revenueCat.allowedAppIds,
+  });
+  const worker = createOutboxWorker({
+    models,
+    clock,
+    logger,
+    handlers: {
+      [RECONCILE_JOB]: (payload) => webhook.reconcile(payload),
+      [DELETE_USER_JOB]: (payload) => users.processDeletion(String(payload.userId)),
+    },
+    onTick: async () => {
+      await usage.recoverExpiredLeases();
+    },
+  });
+  return { models, users, subscriptions, usage, ai, webhook, worker };
 }

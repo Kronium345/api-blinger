@@ -7,7 +7,13 @@ import { httpLogger } from './middleware/http-logger.js';
 import { createRateLimiter } from './middleware/rate-limit.js';
 import { requestId } from './middleware/request-id.js';
 import { corsPolicy, securityHeaders } from './middleware/security.js';
+import { aiRouter } from './modules/ai/ai.routes.js';
+import { authenticate } from './modules/auth/authenticate.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { subscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
+import { usageRouter } from './modules/usage/usage.routes.js';
+import { usersRouter } from './modules/users/users.routes.js';
+import { webhooksRouter } from './modules/webhooks/webhooks.routes.js';
 import { createHealthService } from './modules/health/health.service.js';
 import { metaRouter } from './modules/meta/meta.routes.js';
 import { createOpenApiDocument } from './openapi/document.js';
@@ -58,7 +64,18 @@ export function createApp(deps: AppDependencies): Express {
     );
   }
 
-  // Future module routers mount here, e.g. v1.use('/users', usersRouter(deps)).
+  const { services, providers } = deps;
+  const auth = authenticate({ verifier: providers.accessToken, users: services.users });
+  const authAllowSuspended = authenticate(
+    { verifier: providers.accessToken, users: services.users },
+    { allowSuspended: true },
+  );
+
+  v1.use(webhooksRouter({ webhook: services.webhook }));
+  v1.use(usersRouter({ users: services.users, clock: deps.clock, auth: authAllowSuspended }));
+  v1.use(subscriptionsRouter({ subscriptions: services.subscriptions, auth }));
+  v1.use(usageRouter({ usage: services.usage, auth }));
+  v1.use(aiRouter({ ai: services.ai, auth }));
   app.use('/api/v1', v1);
 
   app.get('/', (_req, res) => {

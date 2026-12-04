@@ -53,6 +53,11 @@ export function buildOpenApiDocument(registrars: DocsRegistrar[], serverUrl?: st
     tags: [
       { name: 'Health', description: 'Liveness and readiness probes (unversioned).' },
       { name: 'Meta', description: 'API metadata.' },
+      { name: 'Account', description: "The signed-in member's own account." },
+      { name: 'Subscriptions', description: 'Blinger Plus state, verified server-side with RevenueCat.' },
+      { name: 'Usage', description: 'Quotas and feature availability.' },
+      { name: 'Spark Coach', description: 'Opt-in AI suggestions within monthly allowances.' },
+      { name: 'Webhooks', description: 'Provider callbacks (not for app clients).' },
     ],
   });
 }

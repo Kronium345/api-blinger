@@ -20,6 +20,12 @@ export interface AppConfig {
     shutdownTimeoutMs: number;
     apiDocsEnabled: boolean;
   };
+  auth: {
+    issuer: string | undefined;
+    audience: string | undefined;
+    jwksUrl: string | undefined;
+    configured: boolean;
+  };
   revenueCat: {
     configured: boolean;
     environment: Env['REVENUECAT_ENVIRONMENT'];
@@ -66,8 +72,14 @@ export function buildConfig(env: Env): AppConfig {
       shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
       apiDocsEnabled: env.API_DOCS_ENABLED ?? !isProduction,
     },
+    auth: {
+      issuer: env.AUTH_ISSUER,
+      audience: env.AUTH_AUDIENCE,
+      jwksUrl: env.AUTH_JWKS_URL,
+      configured: Boolean(env.AUTH_ISSUER && env.AUTH_AUDIENCE && env.AUTH_JWKS_URL),
+    },
     revenueCat: {
-      configured: Boolean(env.REVENUECAT_SECRET_API_KEY),
+      configured: Boolean(env.REVENUECAT_SECRET_API_KEY && env.REVENUECAT_PROJECT_ID),
       environment: env.REVENUECAT_ENVIRONMENT,
       projectId: env.REVENUECAT_PROJECT_ID,
       allowedAppIds: env.REVENUECAT_ALLOWED_APP_IDS,

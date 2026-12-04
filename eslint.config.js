@@ -17,6 +17,8 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
       'no-console': 'error',
+      // False positives with Mongoose's structural types (schema field options, NativeDate).
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
     },
   },
   {

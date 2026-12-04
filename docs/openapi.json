@@ -19,6 +19,26 @@
     {
       "name": "Meta",
       "description": "API metadata."
+    },
+    {
+      "name": "Account",
+      "description": "The signed-in member's own account."
+    },
+    {
+      "name": "Subscriptions",
+      "description": "Blinger Plus state, verified server-side with RevenueCat."
+    },
+    {
+      "name": "Usage",
+      "description": "Quotas and feature availability."
+    },
+    {
+      "name": "Spark Coach",
+      "description": "Opt-in AI suggestions within monthly allowances."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Provider callbacks (not for app clients)."
     }
   ],
   "components": {
@@ -122,6 +142,311 @@
         "required": [
           "name",
           "apiVersion"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque internal user ID."
+          },
+          "billingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Opaque RevenueCat customer ID. Pass to Purchases.logIn(); never send it to this API."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "active",
+              "suspended",
+              "deleting",
+              "deleted"
+            ]
+          },
+          "onboarding": {
+            "type": "object",
+            "properties": {
+              "profileComplete": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "profileComplete"
+            ]
+          },
+          "eligibility": {
+            "type": "object",
+            "properties": {
+              "adult": {
+                "type": "string",
+                "enum": [
+                  "unverified",
+                  "verified",
+                  "failed"
+                ]
+              },
+              "adultVerifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "adult",
+              "adultVerifiedAt"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "billingId",
+          "status",
+          "onboarding",
+          "eligibility",
+          "createdAt"
+        ]
+      },
+      "AccountDeletion": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "deleting"
+            ]
+          },
+          "requestedAt": {
+            "type": "string"
+          },
+          "subscriptionNotice": {
+            "type": "string"
+          },
+          "manageSubscription": {
+            "type": "object",
+            "properties": {
+              "ios": {
+                "type": "string",
+                "format": "uri"
+              },
+              "android": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "ios",
+              "android"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "requestedAt",
+          "subscriptionNotice",
+          "manageSubscription"
+        ]
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "plus"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "never_subscribed",
+              "active",
+              "grace_period",
+              "billing_issue",
+              "expired"
+            ]
+          },
+          "activeEntitlements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "willRenew": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "null when the store has not reported it."
+          },
+          "lastVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when served from a previously verified snapshot during a provider outage."
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          },
+          "usageUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "state",
+          "activeEntitlements",
+          "expiresAt",
+          "willRenew",
+          "lastVerifiedAt",
+          "stale",
+          "capabilities",
+          "usageUrl"
+        ]
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "incomingLikesList": {
+            "type": "boolean"
+          },
+          "undoLastPass": {
+            "type": "boolean"
+          },
+          "expandedCuratedQueue": {
+            "type": "boolean"
+          },
+          "aiDatePlanner": {
+            "type": "boolean"
+          },
+          "sparkCoach": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "incomingLikesList",
+          "undoLastPass",
+          "expandedCuratedQueue",
+          "aiDatePlanner",
+          "sparkCoach"
+        ]
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "planVersion": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "plus"
+            ]
+          },
+          "premiumState": {
+            "type": "string"
+          },
+          "passesMetered": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "quotas": {
+            "type": "object",
+            "properties": {
+              "likes": {
+                "type": "object",
+                "properties": {
+                  "daily": {
+                    "$ref": "#/components/schemas/Quota"
+                  },
+                  "monthly": {
+                    "$ref": "#/components/schemas/Quota"
+                  }
+                }
+              },
+              "undo": {
+                "type": "object",
+                "properties": {
+                  "daily": {
+                    "$ref": "#/components/schemas/Quota"
+                  },
+                  "monthly": {
+                    "$ref": "#/components/schemas/Quota"
+                  }
+                }
+              },
+              "sparkCoach": {
+                "type": "object",
+                "properties": {
+                  "daily": {
+                    "$ref": "#/components/schemas/Quota"
+                  },
+                  "monthly": {
+                    "$ref": "#/components/schemas/Quota"
+                  }
+                }
+              }
+            },
+            "required": [
+              "likes",
+              "undo",
+              "sparkCoach"
+            ]
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          }
+        },
+        "required": [
+          "planVersion",
+          "plan",
+          "premiumState",
+          "passesMetered",
+          "quotas",
+          "capabilities"
+        ]
+      },
+      "Quota": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "resetAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "limit",
+          "used",
+          "remaining",
+          "resetAt"
         ]
       }
     },
@@ -235,6 +560,1038 @@
           },
           "429": {
             "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Own account",
+        "description": "Creates the account on first sign-in. Returns the opaque billing ID used as the RevenueCat app user ID.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Me"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Delete own account",
+        "description": "Requires a recent sign-in. Disables the account immediately and deletes it asynchronously. Does not cancel store subscriptions.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Deletion started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountDeletion"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED, or REAUTH_REQUIRED when the sign-in is not recent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/me": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Verified subscription state",
+        "description": "Server-verified with RevenueCat (cached up to 5 minutes). Client purchase claims are never trusted.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified subscription state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Subscription"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PREMIUM_STATE_UNAVAILABLE: the plan cannot be confirmed right now. Free features keep working.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/sync": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Re-verify with RevenueCat",
+        "description": "Call after an SDK purchase or restore, then use the response. Idempotent; rate-limited per user. Takes no body.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified subscription state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Subscription"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PREMIUM_STATE_UNAVAILABLE: the plan cannot be confirmed right now. Free features keep working.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage/me": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Quotas and feature availability",
+        "description": "UTC daily/monthly windows. Free: 25 likes/day, 3 Spark Coach/month. Plus: 75 likes/day, 5 undos/day, 40 Spark Coach/month (max 8/day).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Usage"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/profile-coach": {
+      "post": {
+        "tags": [
+          "Spark Coach"
+        ],
+        "summary": "Suggest rewrites of your own bio",
+        "description": "Uses one Spark Coach allowance only on success. AI suggestions are labelled `aiGenerated` and never sent automatically.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Client-generated key (8-128 chars). Retrying with the same key and body replays the result without using allowance again.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bio": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "interests": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "maxItems": 15,
+                    "default": []
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "warm",
+                      "playful",
+                      "thoughtful",
+                      "direct"
+                    ],
+                    "default": "warm"
+                  }
+                },
+                "required": [
+                  "bio"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1200
+                              },
+                              "explanation": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 400
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "explanation"
+                            ]
+                          },
+                          "minItems": 2,
+                          "maxItems": 3
+                        }
+                      },
+                      "required": [
+                        "options"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR or IDEMPOTENCY_KEY_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PLUS_REQUIRED or ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REQUEST_IN_PROGRESS for the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "QUOTA_EXCEEDED (details.resetAt) or rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/conversation-coach": {
+      "post": {
+        "tags": [
+          "Spark Coach"
+        ],
+        "summary": "Suggest messages you can edit and send yourself",
+        "description": "Uses one Spark Coach allowance only on success. AI suggestions are labelled `aiGenerated` and never sent automatically.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Client-generated key (8-128 chars). Retrying with the same key and body replays the result without using allowance again.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "context": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "sharedInterests": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "maxItems": 10,
+                    "default": []
+                  }
+                },
+                "required": [
+                  "context"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "suggestions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 400
+                          },
+                          "minItems": 2,
+                          "maxItems": 3
+                        }
+                      },
+                      "required": [
+                        "suggestions"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR or IDEMPOTENCY_KEY_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PLUS_REQUIRED or ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REQUEST_IN_PROGRESS for the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "QUOTA_EXCEEDED (details.resetAt) or rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/date-planner": {
+      "post": {
+        "tags": [
+          "Spark Coach"
+        ],
+        "summary": "Suggest first-date activity types (Plus)",
+        "description": "Uses one Spark Coach allowance only on success. AI suggestions are labelled `aiGenerated` and never sent automatically.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Client-generated key (8-128 chars). Retrying with the same key and body replays the result without using allowance again.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "budgetPerPerson": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "GBP",
+                          "EUR"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "interests": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "maxItems": 10,
+                    "default": []
+                  },
+                  "accessibilityNeeds": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "area",
+                  "budgetPerPerson"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ideas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "description": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              },
+                              "estimatedCostPerPerson": {
+                                "type": "string",
+                                "maxLength": 60
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "description",
+                              "estimatedCostPerPerson"
+                            ]
+                          },
+                          "minItems": 2,
+                          "maxItems": 4
+                        }
+                      },
+                      "required": [
+                        "ideas"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR or IDEMPOTENCY_KEY_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PLUS_REQUIRED or ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REQUEST_IN_PROGRESS for the same Idempotency-Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "QUOTA_EXCEEDED (details.resetAt) or rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/revenuecat": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "RevenueCat webhook receiver",
+        "description": "For RevenueCat only. The Authorization header must equal REVENUECAT_WEBHOOK_AUTH exactly. 200 means the event was stored; duplicates return 200 without repeating work. State is reconciled from the RevenueCat API, not from event contents.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "authorization",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "api_version": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "api_version",
+                  "event"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "received": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "duplicate",
+                            "ignored"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "received",
+                        "outcome"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong or missing Authorization value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Receiver not configured or storage unavailable (RevenueCat retries).",
             "content": {
               "application/json": {
                 "schema": {

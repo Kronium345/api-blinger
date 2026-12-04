@@ -35,3 +35,19 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      # Identity provider (JWKS). Until set, authenticated routes return 503 in production.
+      - key: AUTH_ISSUER
+        sync: false
+      - key: AUTH_AUDIENCE
+        sync: false
+      - key: AUTH_JWKS_URL
+        sync: false
+      # RevenueCat: v2 secret key (sk_..., read-only customer permissions) and project ID. Server-side only.
+      - key: REVENUECAT_SECRET_API_KEY
+        sync: false
+      - key: REVENUECAT_PROJECT_ID
+        sync: false
+      - key: REVENUECAT_WEBHOOK_AUTH
+        sync: false
+      - key: REVENUECAT_ALLOWED_APP_IDS
+        sync: false

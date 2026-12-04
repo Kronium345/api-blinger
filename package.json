@@ -24,7 +24,9 @@
     "openapi:generate": "tsx scripts/generate-openapi.ts",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build",
     "db:local": "tsx scripts/local-mongo.ts",
-    "docker:mongo": "docker compose up -d mongo"
+    "docker:mongo": "docker compose up -d mongo",
+    "db:indexes": "node --env-file-if-exists=.env --import tsx scripts/db-indexes.ts",
+    "outbox:replay": "node --env-file-if-exists=.env --import tsx scripts/outbox-replay.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
@@ -33,6 +35,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
+    "jose": "^6.2.19",
     "mongoose": "^9.13.2",
     "nodemailer": "^10.6.3",
     "pino": "^10.4.0",

@@ -1,0 +1,39 @@
+import type { Connection } from 'mongoose';
+import { outboxSchema } from '../jobs/outbox.model.js';
+import { subscriptionSchema } from '../modules/subscriptions/subscription.model.js';
+import { usageCounterSchema, usageOperationSchema } from '../modules/usage/usage.model.js';
+import { userSchema } from '../modules/users/user.model.js';
+import { billingEventSchema } from '../modules/webhooks/billing-event.model.js';
+
+function register(connection: Connection) {
+  return {
+    User: connection.model('User', userSchema, 'users'),
+    Subscription: connection.model('Subscription', subscriptionSchema, 'subscriptions'),
+    BillingEvent: connection.model('BillingEvent', billingEventSchema, 'billing_events'),
+    Outbox: connection.model('Outbox', outboxSchema, 'outbox'),
+    UsageCounter: connection.model('UsageCounter', usageCounterSchema, 'usage_counters'),
+    UsageOperation: connection.model('UsageOperation', usageOperationSchema, 'usage_operations'),
+  };
+}
+
+export type Models = ReturnType<typeof register>;
+
+const cache = new WeakMap<Connection, Models>();
+
+/** Registers every model on the given connection once (never on the global mongoose instance). */
+export function createModels(connection: Connection): Models {
+  let models = cache.get(connection);
+  if (!models) {
+    models = register(connection);
+    cache.set(connection, models);
+  }
+  return models;
+}
+
+/** Explicit index build, for production where autoIndex is off (`npm run db:indexes`). */
+export async function syncIndexes(models: Models): Promise<void> {
+  for (const model of Object.values(models)) {
+    await model.createCollection().catch(() => undefined);
+    await model.createIndexes();
+  }
+}
