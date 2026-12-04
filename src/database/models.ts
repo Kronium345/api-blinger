@@ -2,6 +2,7 @@ import type { Connection } from 'mongoose';
 import { consentSchema, selfIdentificationSchema } from '../modules/consent/consent.model.js';
 import { outboxSchema } from '../jobs/outbox.model.js';
 import { refreshSessionSchema } from '../modules/auth/refresh-session.model.js';
+import { icebreakerResponseSchema } from '../modules/matches/icebreaker.model.js';
 import { decisionSchema, matchSchema } from '../modules/matching/matching.model.js';
 import { agreementSchema, profileSchema } from '../modules/profiles/profile.model.js';
 import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
@@ -30,6 +31,11 @@ function register(connection: Connection) {
     ),
     Decision: connection.model('Decision', decisionSchema, 'decisions'),
     Match: connection.model('Match', matchSchema, 'matches'),
+    IcebreakerResponse: connection.model(
+      'IcebreakerResponse',
+      icebreakerResponseSchema,
+      'icebreaker_responses',
+    ),
     Block: connection.model('Block', blockSchema, 'blocks'),
     Report: connection.model('Report', reportSchema, 'reports'),
   };

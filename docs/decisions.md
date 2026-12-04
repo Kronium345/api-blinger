@@ -123,6 +123,22 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
   profile, agreements and consent records. Nothing is kept after deletion except pseudonymous billing records
   and reports (as before).
 
+## Matches and Break the Ice (decided 2026-12-04)
+
+- `GET /matches` lists active matches only, newest first (30 a page, cursor `<createdAt ms>-<matchId>`), skipping
+  profiles that are no longer showable. A match the caller isn't in, an ended match and a blocked pair all return the
+  same 404, so nothing is disclosed. Matches are free for everyone.
+- **Unmatch** (`POST /matches/:id/unmatch`) ends the match for both members at once (`endedReason: 'unmatched'`),
+  silently and permanently: both likes stay recorded, so neither reappears in the other's discovery. Idempotent.
+- **Break the Ice**: one question per match, picked from `ICEBREAKER_PROMPTS` by a hash of the match id and saved on
+  the match on first use. One answer per member (`IcebreakerResponse`, unique `(matchId, memberId)`), 1–300 characters,
+  checked like profile text (`INVALID_TEXT`), never edited (`409 ALREADY_ANSWERED`; a retry with the same text is
+  accepted). The other member's answer is returned only once both have answered; before that only `theyAnswered`.
+  Skipping is client-side only.
+- **Retention**: answers are hard-deleted when a match ends (unmatch, block, report, account deletion). On a report,
+  the reported member's answer is copied into `Report.evidence` first, only if both had answered (the reporter had
+  seen it). Answers are never used for discovery, analytics, notifications, logs or AI.
+
 ## Other notes
 
 - `package.json` already listed **bcrypt** and **nodemailer** before Phase 1. They are unused (sessions use

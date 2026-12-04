@@ -4,6 +4,7 @@ import { isDuplicateKey } from '../../jobs/outbox.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
+import { ICEBREAKER_BY_ID } from '../matches/icebreaker-prompts.js';
 import { canonicalPair } from '../matching/matching.model.js';
 import type { CurrentUser } from '../users/users.service.js';
 import type { REPORT_REASONS } from './safety.model.js';
@@ -22,12 +23,33 @@ export function createSafetyService(deps: { models: Models; clock: Clock; logger
     } catch (error) {
       if (!isDuplicateKey(error)) throw error; // already blocked: idempotent
     }
-    // An existing match ends immediately, for both people.
-    await models.Match.updateOne(
+    // An existing match ends immediately, for both people, and its Break the Ice answers go with it.
+    const match = await models.Match.findOneAndUpdate(
       { ...canonicalPair(user.id, targetId), endedAt: null },
       { $set: { endedAt: clock.now(), endedReason: 'blocked' } },
-    );
+      { projection: { _id: 1 } },
+    ).lean<{ _id: string } | null>();
+    if (match) await models.IcebreakerResponse.deleteMany({ matchId: match._id });
     return { blockedId: targetId };
+  }
+
+  /** The target's Break the Ice answer in an active match, only if the reporter had seen it (both answered). */
+  async function revealedAnswer(reporterId: string, targetId: string) {
+    const match = await models.Match.findOne(
+      { ...canonicalPair(reporterId, targetId), endedAt: null },
+      '_id icebreakerPromptId',
+    ).lean<{ _id: string; icebreakerPromptId?: string }>();
+    if (!match) return null;
+    const rows = await models.IcebreakerResponse.find(
+      { matchId: match._id },
+      'memberId promptId answer',
+    ).lean<{ memberId: string; promptId: string; answer: string }[]>();
+    const theirs = rows.find((r) => r.memberId === targetId);
+    if (!theirs || !rows.some((r) => r.memberId === reporterId)) return null;
+    return {
+      icebreakerQuestion: ICEBREAKER_BY_ID.get(theirs.promptId) ?? '',
+      icebreakerAnswer: theirs.answer,
+    };
   }
 
   return {
@@ -59,12 +81,14 @@ export function createSafetyService(deps: { models: Models; clock: Clock; logger
       if (input.targetId === user.id) throw AppError.unprocessable('You cannot report yourself.');
       if (!(await models.User.exists({ _id: input.targetId })))
         throw AppError.notFound('This member was not found.');
+      const evidence = await revealedAnswer(user.id, input.targetId);
       const [report] = await models.Report.create([
         {
           reporterId: user.id,
           targetId: input.targetId,
           reason: input.reason,
           ...(input.details ? { details: input.details } : {}),
+          ...(evidence ? { evidence } : {}),
         },
       ]);
       await block(user, input.targetId);

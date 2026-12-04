@@ -29,6 +29,14 @@ export const reportSchema = new Schema(
     targetId: { type: String, required: true },
     reason: { type: String, enum: REPORT_REASONS, required: true },
     details: { type: String, maxlength: 1000 },
+    /** The reported member's Break the Ice answer, copied only if both had answered (it was revealed). */
+    evidence: {
+      type: new Schema(
+        { icebreakerQuestion: { type: String }, icebreakerAnswer: { type: String } },
+        { _id: false, strict: 'throw' },
+      ),
+      required: false,
+    },
     status: { type: String, enum: ['open', 'actioned', 'dismissed'], required: true, default: 'open' },
   },
   { timestamps: true, strict: 'throw', versionKey: false },

@@ -22,6 +22,8 @@ export const matchSchema = new Schema(
     userB: { type: String, required: true },
     endedAt: { type: Date },
     endedReason: { type: String, enum: ['blocked', 'unmatched', 'deleted'] },
+    /** Break the Ice question id, set on first use (see matches/icebreaker-prompts.ts). */
+    icebreakerPromptId: { type: String },
   },
   { timestamps: true, strict: 'throw', versionKey: false },
 );

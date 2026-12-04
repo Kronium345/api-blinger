@@ -37,6 +37,7 @@ import {
   type SubscriptionsService,
 } from './modules/subscriptions/subscriptions.service.js';
 import { createConsentService, type ConsentService } from './modules/consent/consent.service.js';
+import { createMatchesService, type MatchesService } from './modules/matches/matches.service.js';
 import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
 import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
 import { createSafetyService, type SafetyService } from './modules/safety/safety.service.js';
@@ -73,6 +74,7 @@ export interface Services {
   profiles: ProfilesService;
   consent: ConsentService;
   matching: MatchingService;
+  matches: MatchesService;
   safety: SafetyService;
   ai: AiService;
   webhook: RevenueCatWebhookService;
@@ -204,6 +206,7 @@ export function createServices(deps: {
   const profiles = createProfilesService({ models, clock, isProduction: config.isProduction });
   const consent = createConsentService({ models, clock });
   const matching = createMatchingService({ models, profiles, subscriptions, usage, logger });
+  const matches = createMatchesService({ models, profiles, clock });
   const safety = createSafetyService({ models, clock, logger });
   const ai = createAiService({
     provider: providers.ai,
@@ -244,6 +247,7 @@ export function createServices(deps: {
     profiles,
     consent,
     matching,
+    matches,
     safety,
     ai,
     webhook,

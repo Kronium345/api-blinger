@@ -173,6 +173,13 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
       await models.Consent.deleteMany({ userId });
       await models.Decision.deleteMany({ $or: [{ actorId: userId }, { targetId: userId }] });
       await models.Block.deleteMany({ $or: [{ blockerId: userId }, { blockedId: userId }] });
+      const active = await models.Match.find(
+        { $or: [{ userA: userId }, { userB: userId }], endedAt: null },
+        '_id',
+      ).lean<{ _id: string }[]>();
+      await models.IcebreakerResponse.deleteMany({
+        $or: [{ memberId: userId }, { matchId: trusted({ $in: active.map((m) => m._id) }) }],
+      });
       await models.Match.updateMany(
         { $or: [{ userA: userId }, { userB: userId }], endedAt: null },
         { $set: { endedAt: clock.now(), endedReason: 'deleted' } },

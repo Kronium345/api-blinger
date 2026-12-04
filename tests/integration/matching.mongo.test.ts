@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -367,6 +368,227 @@ describe('blocks and reports', () => {
       .set(bearer(ada.session))
       .send({ targetId: bo.id, reason: 'not-a-reason' })
       .expect(400);
+  });
+});
+
+describe('matches and Break the Ice', () => {
+  async function matched(ctx: ReturnType<typeof makeApp>, a: string, b: string) {
+    const x = await member(ctx, a);
+    const y = await member(ctx, b);
+    await like(ctx.app, x.session, y.id).expect(200);
+    const res = await like(ctx.app, y.session, x.id).expect(200);
+    return { x, y, matchId: res.body.data.matchId as string };
+  }
+  const answer = (app: App, s: Session, matchId: string, text: string) =>
+    request(app)
+      .put(`/api/v1/matches/${matchId}/icebreaker`)
+      .set(bearer(s))
+      .set(key())
+      .send({ answer: text });
+
+  it('lists the match for both members with the same question; others get 404', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    const cy = await member(ctx, 'cy');
+    for (const [s, otherName] of [
+      [x.session, 'bo'],
+      [y.session, 'ada'],
+    ] as const) {
+      const list = await request(ctx.app).get('/api/v1/matches').set(bearer(s)).expect(200);
+      expect(list.headers['cache-control']).toBe('no-store');
+      expect(list.body.data.items).toMatchObject([
+        { matchId, profile: { displayName: otherName }, icebreaker: { status: 'your_turn' } },
+      ]);
+      expect(list.body.data.items[0].profile.birthDate).toBeUndefined();
+    }
+    const a = await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(x.session)).expect(200);
+    const b = await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(y.session)).expect(200);
+    expect(a.body.data.icebreaker.question).toBeTruthy();
+    expect(a.body.data.icebreaker.promptId).toBe(b.body.data.icebreaker.promptId);
+    await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(cy.session)).expect(404);
+    await answer(ctx.app, cy.session, matchId, 'Hello').expect(404);
+    await request(ctx.app)
+      .post(`/api/v1/matches/${matchId}/unmatch`)
+      .set(bearer(cy.session))
+      .set(key())
+      .expect(404);
+  });
+
+  it('reveals answers only once both have answered; answers are never edited', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    const first = await answer(ctx.app, x.session, matchId, '  Finding a great bakery  ').expect(200);
+    expect(first.body.data).toMatchObject({
+      myAnswer: 'Finding a great bakery',
+      theyAnswered: false,
+      theirAnswer: null,
+    });
+
+    const before = await request(ctx.app)
+      .get(`/api/v1/matches/${matchId}`)
+      .set(bearer(y.session))
+      .expect(200);
+    expect(before.body.data.icebreaker).toMatchObject({
+      myAnswer: null,
+      theyAnswered: true,
+      theirAnswer: null,
+    });
+    const listY = await request(ctx.app).get('/api/v1/matches').set(bearer(y.session)).expect(200);
+    expect(listY.body.data.items[0].icebreaker.status).toBe('your_turn');
+    const listX = await request(ctx.app).get('/api/v1/matches').set(bearer(x.session)).expect(200);
+    expect(listX.body.data.items[0].icebreaker.status).toBe('waiting');
+
+    const second = await answer(ctx.app, y.session, matchId, 'A long walk by the river').expect(200);
+    expect(second.body.data.theirAnswer).toBe('Finding a great bakery');
+    const after = await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(x.session)).expect(200);
+    expect(after.body.data.icebreaker.theirAnswer).toBe('A long walk by the river');
+
+    // A retry with the same text is fine; a different answer is refused.
+    await answer(ctx.app, x.session, matchId, 'Finding a great bakery').expect(200);
+    const again = await answer(ctx.app, x.session, matchId, 'Something else').expect(409);
+    expect(again.body.error.code).toBe('ALREADY_ANSWERED');
+  });
+
+  it('two answers at the same moment both end up revealed', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    await Promise.all([
+      answer(ctx.app, x.session, matchId, 'Tea').expect(200),
+      answer(ctx.app, y.session, matchId, 'Coffee').expect(200),
+    ]);
+    const a = await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(x.session)).expect(200);
+    expect(a.body.data.icebreaker.theirAnswer).toBe('Coffee');
+  });
+
+  it('checks answer text like profile text', async () => {
+    const ctx = makeApp();
+    const { x, matchId } = await matched(ctx, 'ada', 'bo');
+    const res = await answer(ctx.app, x.session, matchId, 'add me @someone').expect(400);
+    expect(res.body.error).toMatchObject({ code: 'INVALID_TEXT', details: { field: 'answer' } });
+    await answer(ctx.app, x.session, matchId, '   ').expect(400);
+    await answer(ctx.app, x.session, matchId, 'x'.repeat(301)).expect(400);
+    await request(ctx.app)
+      .put(`/api/v1/matches/${matchId}/icebreaker`)
+      .set(bearer(x.session))
+      .send({ answer: 'Hi' })
+      .expect(400);
+  });
+
+  it('unmatch ends it for both, deletes the answers, is idempotent and is permanent', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    await answer(ctx.app, x.session, matchId, 'Tea').expect(200);
+    await request(ctx.app)
+      .post(`/api/v1/matches/${matchId}/unmatch`)
+      .set(bearer(y.session))
+      .set(key())
+      .expect(204);
+    await request(ctx.app)
+      .post(`/api/v1/matches/${matchId}/unmatch`)
+      .set(bearer(y.session))
+      .set(key())
+      .expect(204);
+    for (const s of [x.session, y.session]) {
+      const list = await request(ctx.app).get('/api/v1/matches').set(bearer(s)).expect(200);
+      expect(list.body.data.items).toEqual([]);
+      await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(s)).expect(404);
+      const discovery = await request(ctx.app).get('/api/v1/discovery').set(bearer(s)).expect(200);
+      expect(ids(discovery.body)).toEqual([]);
+    }
+    expect(await ctx.services.models.IcebreakerResponse.countDocuments()).toBe(0);
+    const match = await ctx.services.models.Match.findById(matchId).lean<{ endedReason?: string }>();
+    expect(match?.endedReason).toBe('unmatched');
+  });
+
+  it('a block ends the match and deletes the answers', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    await answer(ctx.app, x.session, matchId, 'Tea').expect(200);
+    await request(ctx.app).post('/api/v1/blocks').set(bearer(y.session)).send({ targetId: x.id }).expect(201);
+    expect(await ctx.services.models.IcebreakerResponse.countDocuments()).toBe(0);
+    await request(ctx.app).get(`/api/v1/matches/${matchId}`).set(bearer(x.session)).expect(404);
+  });
+
+  it('a report copies the reported answer only if it had been revealed', async () => {
+    const ctx = makeApp();
+    const one = await matched(ctx, 'ada', 'bo');
+    await answer(ctx.app, one.y.session, one.matchId, 'Unrevealed').expect(200);
+    await request(ctx.app)
+      .post('/api/v1/reports')
+      .set(bearer(one.x.session))
+      .send({ targetId: one.y.id, reason: 'harassment' })
+      .expect(201);
+    const r1 = await ctx.services.models.Report.findOne({ reporterId: one.x.id }).lean<{
+      evidence?: unknown;
+    }>();
+    expect(r1?.evidence).toBeUndefined();
+
+    const two = await matched(ctx, 'cy', 'di');
+    await answer(ctx.app, two.x.session, two.matchId, 'Tea').expect(200);
+    await answer(ctx.app, two.y.session, two.matchId, 'Something rude').expect(200);
+    await request(ctx.app)
+      .post('/api/v1/reports')
+      .set(bearer(two.x.session))
+      .send({ targetId: two.y.id, reason: 'harassment' })
+      .expect(201);
+    const r2 = await ctx.services.models.Report.findOne({ reporterId: two.x.id }).lean<{
+      evidence?: { icebreakerAnswer: string; icebreakerQuestion: string };
+    }>();
+    expect(r2?.evidence?.icebreakerAnswer).toBe('Something rude');
+    expect(r2?.evidence?.icebreakerQuestion).toBeTruthy();
+    expect(await ctx.services.models.IcebreakerResponse.countDocuments()).toBe(0);
+  });
+
+  it('pages newest first and hides matches whose profile is no longer showable', async () => {
+    const ctx = makeApp();
+    const me = await member(ctx, 'ada');
+    const others: { id: string }[] = [];
+    // Fictional profiles inserted directly (32 sign-ins would hit the auth rate limit).
+    for (let i = 0; i < 32; i++) {
+      const id = `fixture-m${String(i).padStart(2, '0')}`;
+      await ctx.services.models.Profile.create([
+        {
+          _id: id,
+          displayName: `m${i}`,
+          birthDate: new Date('1995-06-01T00:00:00Z'),
+          areaLabel: 'Test Area',
+          goals: ['long-term'],
+          interests: ['Cooking'],
+          isFixture: true,
+        },
+      ]);
+      others.push({ id });
+    }
+    const M = ctx.services.models.Match;
+    for (const [i, o] of others.entries()) {
+      const pair = me.id < o.id ? { userA: me.id, userB: o.id } : { userA: o.id, userB: me.id };
+      const at = new Date(Date.UTC(2026, 0, 1, 0, i));
+      await M.collection.insertOne({
+        _id: randomUUID(),
+        ...pair,
+        createdAt: at,
+        updatedAt: at,
+      } as never);
+    }
+    await ctx.services.models.Profile.updateOne({ _id: others[31]!.id }, { $set: { visible: false } });
+    const page1 = await request(ctx.app).get('/api/v1/matches').set(bearer(me.session)).expect(200);
+    expect(page1.body.data.items).toHaveLength(30);
+    expect(page1.body.data.items[0].profile.displayName).toBe('m30');
+    const page2 = await request(ctx.app)
+      .get(`/api/v1/matches?cursor=${page1.body.data.nextCursor as string}`)
+      .set(bearer(me.session))
+      .expect(200);
+    const names = (page2.body as { data: { items: { profile: { displayName: string } }[] } }).data.items;
+    expect(names.map((m) => m.profile.displayName)).toEqual(['m0']);
+    expect(page2.body.data.nextCursor).toBeNull();
+    await request(ctx.app).get('/api/v1/matches?cursor=nonsense').set(bearer(me.session)).expect(400);
+  });
+
+  it('needs a finished profile', async () => {
+    const ctx = makeApp();
+    const s = await signIn(ctx.app, 'newbie');
+    const res = await request(ctx.app).get('/api/v1/matches').set(bearer(s)).expect(409);
+    expect(res.body.error.code).toBe('PROFILE_REQUIRED');
   });
 });
 

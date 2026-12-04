@@ -10,6 +10,7 @@ import { corsPolicy, securityHeaders } from './middleware/security.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { authenticate } from './modules/auth/authenticate.js';
+import { matchesRouter } from './modules/matches/matches.routes.js';
 import { matchingRouter } from './modules/matching/matching.routes.js';
 import { consentRouter } from './modules/consent/consent.routes.js';
 import { profilesRouter } from './modules/profiles/profiles.routes.js';
@@ -85,6 +86,7 @@ export function createApp(deps: AppDependencies): Express {
   v1.use(profilesRouter({ profiles: services.profiles, auth }));
   v1.use(consentRouter({ consent: services.consent, auth }));
   v1.use(matchingRouter({ matching: services.matching, auth }));
+  v1.use(matchesRouter({ matches: services.matches, auth }));
   v1.use(safetyRouter({ safety: services.safety, auth }));
   app.use('/api/v1', v1);
 
