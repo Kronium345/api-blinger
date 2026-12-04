@@ -24,7 +24,7 @@ describe('config', () => {
   it('applies safe defaults', () => {
     const config = loadConfig(base);
     expect(config.env).toBe('development');
-    expect(config.port).toBe(4000);
+    expect(config.port).toBe(5000);
     expect(config.ai.enabled).toBe(false);
     expect(config.http.trustProxy).toBe(false);
     expect(config.http.corsOrigins).toEqual([]);
@@ -43,12 +43,12 @@ describe('config', () => {
       ...base,
       CORS_ORIGINS: 'http://a.test, http://b.test ,',
       TRUST_PROXY: '1',
-      PORT: '5000',
+      PORT: '5050',
       API_DOCS_ENABLED: 'false',
     });
     expect(config.http.corsOrigins).toEqual(['http://a.test', 'http://b.test']);
     expect(config.http.trustProxy).toBe(1);
-    expect(config.port).toBe(5000);
+    expect(config.port).toBe(5050);
     expect(config.http.apiDocsEnabled).toBe(false);
   });
 

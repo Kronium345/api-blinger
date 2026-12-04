@@ -26,7 +26,7 @@ contract questions with the mobile app are in [docs/decisions.md](docs/decisions
 npm ci
 cp .env.example .env          # local placeholders only; never commit .env
 npm run db:local              # or: npm run docker:mongo   (in another terminal)
-npm run dev                   # http://localhost:4000
+npm run dev                   # http://localhost:5000
 ```
 
 Then:
@@ -121,7 +121,7 @@ and mocked providers. Nothing calls RevenueCat, OpenAI, Expo or storage.
 
 ```bash
 docker compose up -d mongo                # MongoDB replica set only
-docker compose --profile api up --build   # + API container on localhost:4000
+docker compose --profile api up --build   # + API container on localhost:5000
 docker compose --profile redis up -d      # optional Redis (unused in Phase 1)
 docker build -t api-blinger .             # multi-stage, non-root runtime, HEALTHCHECK on /health/live
 ```

@@ -1,12 +1,13 @@
 # Local development only. Not a production deployment.
 #   docker compose up -d mongo            -> MongoDB single-node replica set on localhost:27017
-#   docker compose --profile api up -d    -> also runs the API container on localhost:4000
+#   docker compose --profile api up -d    -> also runs the API container on localhost:5000
 #   docker compose --profile redis up -d  -> optional Redis (not used by Phase 1 code)
 name: api-blinger
 
 services:
   mongo:
     image: mongo:8.2
+    restart: unless-stopped
     command: ['--replSet', 'rs0', '--bind_ip_all']
     ports:
       - '127.0.0.1:27017:27017'
@@ -33,14 +34,14 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: development
-      PORT: '4000'
+      PORT: '5000'
       LOG_LEVEL: info
       # directConnection: the replica set advertises localhost, which is the API container itself.
       MONGODB_URI: mongodb://mongo:27017/blinger_dev?directConnection=true
       CORS_ORIGINS: http://localhost:8081
       API_DOCS_ENABLED: 'true'
     ports:
-      - '127.0.0.1:4000:4000'
+      - '127.0.0.1:5000:5000'
 
   redis:
     profiles: ['redis']
