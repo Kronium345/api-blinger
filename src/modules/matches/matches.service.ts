@@ -1,4 +1,4 @@
-import { trusted } from 'mongoose';
+import { trusted, Types } from 'mongoose';
 import type { Models } from '../../database/models.js';
 import { isDuplicateKey } from '../../jobs/outbox.js';
 import type { Clock } from '../../lib/clock.js';
@@ -9,11 +9,30 @@ import {
   type ProfileView,
   type ProfilesService,
 } from '../profiles/profiles.service.js';
-import { isAcceptableText } from '../profiles/text-guards.js';
+import { isAcceptableChatText, isAcceptableText } from '../profiles/text-guards.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { ICEBREAKER_ANSWER_MAX, ICEBREAKER_BY_ID, promptIdFor } from './icebreaker-prompts.js';
+import { MESSAGE_MAX } from './message.model.js';
 
 export const MATCHES_PAGE = 30;
+export const MESSAGES_PAGE = 50;
+/** Messages one member may send in a row before the other replies (stops floods and pressure). */
+export const MESSAGES_IN_A_ROW = 10;
+const PREVIEW_MAX = 120;
+
+export interface MessageView {
+  id: string;
+  from: 'me' | 'them';
+  body: string;
+  sentAt: string;
+  /** Only on your own messages: the id your app chose, so it can match an optimistic bubble. */
+  clientId?: string;
+}
+export interface LastMessageView {
+  body: string;
+  fromMe: boolean;
+  sentAt: string;
+}
 
 export type IcebreakerStatus = 'your_turn' | 'waiting' | 'revealed';
 
@@ -33,6 +52,17 @@ interface MatchLean {
   createdAt: Date;
   endedAt?: Date | null;
   icebreakerPromptId?: string;
+  lastActivityAt?: Date;
+  lastMessage?: { senderId: string; body: string; sentAt: Date };
+  readAt?: Record<string, Date>;
+}
+interface MessageLean {
+  _id: Types.ObjectId;
+  matchId: string;
+  senderId: string;
+  body: string;
+  clientId: string;
+  createdAt: Date;
 }
 interface ResponseLean {
   matchId: string;
@@ -40,13 +70,23 @@ interface ResponseLean {
   answer: string;
 }
 
+/** `.lean()` returns a Map field as a plain object; accept either. */
+function normaliseReadAt<T extends { readAt?: Map<string, Date> | Record<string, Date> }>(
+  m: T,
+): T & MatchLean {
+  const readAt = m.readAt instanceof Map ? Object.fromEntries(m.readAt) : m.readAt;
+  return { ...m, readAt } as T & MatchLean;
+}
+
 const gone = () => AppError.notFound('This match is no longer available.');
 const other = (m: MatchLean, me: string) => (m.userA === me ? m.userB : m.userA);
 const memberOf = (userId: string) => ({ $or: [{ userA: userId }, { userB: userId }] });
 
-/** Cursor: `<createdAt ms>-<match id>`, newest first. */
+const activityOf = (m: MatchLean) => m.lastActivityAt ?? m.createdAt;
+
+/** Cursor: `<lastActivityAt ms>-<match id>`, most recent activity first. */
 function encodeCursor(m: MatchLean) {
-  return `${m.createdAt.getTime()}-${m._id}`;
+  return `${activityOf(m).getTime()}-${m._id}`;
 }
 function decodeCursor(cursor: string): { at: Date; id: string } | null {
   const dash = cursor.indexOf('-');
@@ -54,6 +94,43 @@ function decodeCursor(cursor: string): { at: Date; id: string } | null {
   if (dash < 1 || !Number.isFinite(ms)) return null;
   return { at: new Date(ms), id: cursor.slice(dash + 1) };
 }
+
+/** Message cursor: `<createdAt ms>-<ObjectId hex>`. */
+const encodeMessageCursor = (m: MessageLean) => `${m.createdAt.getTime()}-${m._id.toHexString()}`;
+function decodeMessageCursor(cursor: string): { at: Date; id: Types.ObjectId } | null {
+  const parsed = decodeCursor(cursor);
+  if (!parsed || !Types.ObjectId.isValid(parsed.id) || parsed.id.length !== 24) return null;
+  return { at: parsed.at, id: new Types.ObjectId(parsed.id) };
+}
+
+/** Unread for `me`: the latest message is from the other member and newer than when `me` last read. */
+function isUnread(m: MatchLean, me: string) {
+  if (!m.lastMessage || m.lastMessage.senderId === me) return false;
+  const read = m.readAt?.[me];
+  return !read || read.getTime() < m.lastMessage.sentAt.getTime();
+}
+
+const lastMessageView = (m: MatchLean, me: string): LastMessageView | null =>
+  m.lastMessage
+    ? {
+        body: m.lastMessage.body,
+        fromMe: m.lastMessage.senderId === me,
+        sentAt: m.lastMessage.sentAt.toISOString(),
+      }
+    : null;
+
+const messageView = (m: MessageLean, me: string): MessageView => ({
+  id: m._id.toHexString(),
+  from: m.senderId === me ? 'me' : 'them',
+  body: m.body,
+  sentAt: m.createdAt.toISOString(),
+  ...(m.senderId === me ? { clientId: m.clientId } : {}),
+});
+
+const preview = (body: string) => {
+  const flat = body.replace(/\s+/g, ' ');
+  return flat.length > PREVIEW_MAX ? `${flat.slice(0, PREVIEW_MAX - 1)}…` : flat;
+};
 
 /**
  * The matches list, one match, Break the Ice and unmatch. The actor always comes from the verified
@@ -102,7 +179,9 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
       _id: matchId,
       endedAt: null,
       ...memberOf(user.id),
-    }).lean<MatchLean>();
+    })
+      .lean<MatchLean & { readAt?: Map<string, Date> | Record<string, Date> }>()
+      .then((m) => (m ? normaliseReadAt(m) : null));
     if (!match) throw gone();
     const otherId = other(match, user.id);
     const profile = await models.Profile.findOne(
@@ -135,6 +214,8 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
         matchedAt: string;
         profile: ProfileView;
         icebreaker: { status: IcebreakerStatus };
+        lastMessage: LastMessageView | null;
+        unread: boolean;
       }[] = [];
       let position = after;
       let last: MatchLean | undefined;
@@ -146,16 +227,17 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
           filter.$and = [
             {
               $or: [
-                { createdAt: trusted({ $lt: position.at }) },
-                { createdAt: position.at, _id: trusted({ $lt: position.id }) },
+                { lastActivityAt: trusted({ $lt: position.at }) },
+                { lastActivityAt: position.at, _id: trusted({ $lt: position.id }) },
               ],
             },
           ];
         }
         const batch = await models.Match.find(filter)
-          .sort({ createdAt: -1, _id: -1 })
+          .sort({ lastActivityAt: -1, _id: -1 })
           .limit(MATCHES_PAGE + 1)
-          .lean<MatchLean[]>();
+          .lean<MatchLean[]>()
+          .then((rows) => rows.map(normaliseReadAt));
         more = batch.length > MATCHES_PAGE;
         const page = batch.slice(0, MATCHES_PAGE);
         if (page.length === 0) break;
@@ -197,9 +279,11 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
             matchedAt: m.createdAt.toISOString(),
             profile: profiles.view(profile),
             icebreaker: { status: mine && theirs ? 'revealed' : mine ? 'waiting' : 'your_turn' },
+            lastMessage: lastMessageView(m, user.id),
+            unread: isUnread(m, user.id),
           });
         }
-        if (last) position = { at: last.createdAt, id: last._id };
+        if (last) position = { at: activityOf(last), id: last._id };
       }
       return { items, nextCursor: more && last ? encodeCursor(last) : null };
     },
@@ -264,7 +348,168 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
           { $set: { endedAt: clock.now(), endedReason: 'unmatched' } },
         );
       }
-      await models.IcebreakerResponse.deleteMany({ matchId });
+      await Promise.all([
+        models.IcebreakerResponse.deleteMany({ matchId }),
+        models.Message.deleteMany({ matchId }),
+      ]);
+    },
+
+    /**
+     * GET /matches/:matchId/messages. Newest first, 50 a page. `before` pages back through history;
+     * `after` returns only newer messages (oldest of them first in the page window, for polling).
+     * Reading marks the conversation read for the caller only.
+     */
+    async messages(user: CurrentUser, matchId: string, input: { before?: string; after?: string }) {
+      const before = input.before ? decodeMessageCursor(input.before) : null;
+      const after = input.after ? decodeMessageCursor(input.after) : null;
+      if ((input.before && !before) || (input.after && !after))
+        throw AppError.badRequest('The cursor is invalid.');
+      if (before && after) throw AppError.badRequest('Use either before or after, not both.');
+      const { match } = await load(user, matchId);
+
+      const filter: Record<string, unknown> = { matchId };
+      if (before) {
+        filter.$or = [
+          { createdAt: trusted({ $lt: before.at }) },
+          { createdAt: before.at, _id: trusted({ $lt: before.id }) },
+        ];
+      } else if (after) {
+        filter.$or = [
+          { createdAt: trusted({ $gt: after.at }) },
+          { createdAt: after.at, _id: trusted({ $gt: after.id }) },
+        ];
+      }
+      const ascending = after !== null;
+      const rows = await models.Message.find(filter)
+        .sort(ascending ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 })
+        .limit(MESSAGES_PAGE + 1)
+        .lean<MessageLean[]>();
+      const more = rows.length > MESSAGES_PAGE;
+      const page = rows.slice(0, MESSAGES_PAGE);
+      const newestFirst = ascending ? page.reverse() : page;
+
+      if (isUnread(match, user.id)) {
+        await models.Match.updateOne({ _id: matchId }, { $max: { [`readAt.${user.id}`]: clock.now() } });
+      }
+      const oldest = newestFirst[newestFirst.length - 1];
+      return {
+        items: newestFirst.map((m) => messageView(m, user.id)),
+        // Older history exists (only meaningful when paging back; polling just asks again).
+        nextCursor: !ascending && more && oldest ? encodeMessageCursor(oldest) : null,
+      };
+    },
+
+    /**
+     * POST /matches/:matchId/messages. Text checks, then the in-a-row limit; a retried `clientId`
+     * returns the stored message instead of sending twice.
+     */
+    async send(user: CurrentUser, matchId: string, input: { body: string; clientId: string }) {
+      const body = input.body.trim();
+      if (body.length < 1 || body.length > MESSAGE_MAX) {
+        throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Messages are 1–1000 characters.', {
+          details: { field: 'body' },
+        });
+      }
+      if (!isAcceptableChatText(body)) {
+        throw new AppError(
+          400,
+          ErrorCode.INVALID_TEXT,
+          'Please remove links or words that are not allowed on Blinger.',
+          {
+            details: { field: 'body' },
+          },
+        );
+      }
+      const { otherId } = await load(user, matchId);
+      const key = { matchId, senderId: user.id, clientId: input.clientId };
+      const existing = await models.Message.findOne(key).lean<MessageLean>();
+      if (existing) return messageView(existing, user.id);
+
+      const theirLast = await models.Message.findOne({ matchId, senderId: otherId }, 'createdAt _id')
+        .sort({ createdAt: -1, _id: -1 })
+        .lean<{ _id: Types.ObjectId; createdAt: Date }>();
+      const sinceTheirs: Record<string, unknown> = { matchId, senderId: user.id };
+      if (theirLast) {
+        sinceTheirs.$or = [
+          { createdAt: trusted({ $gt: theirLast.createdAt }) },
+          { createdAt: theirLast.createdAt, _id: trusted({ $gt: theirLast._id }) },
+        ];
+      }
+      if ((await models.Message.countDocuments(sinceTheirs)) >= MESSAGES_IN_A_ROW) {
+        throw new AppError(429, ErrorCode.MESSAGE_LIMIT, 'Wait for a reply before sending more messages.', {
+          retryAfter: 60,
+        });
+      }
+
+      const now = clock.now();
+      let saved: MessageLean;
+      try {
+        const [doc] = await models.Message.create([{ ...key, body, createdAt: now }]);
+        if (!doc) throw new Error('message insert returned nothing');
+        saved = doc.toObject();
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        const winner = await models.Message.findOne(key).lean<MessageLean>();
+        if (!winner) throw error;
+        return messageView(winner, user.id);
+      }
+
+      const sentAt = saved.createdAt;
+      // Only move the preview forward (two quick sends can finish out of order).
+      const moved = await models.Match.updateOne(
+        {
+          _id: matchId,
+          endedAt: null,
+          $or: [
+            { 'lastMessage.sentAt': trusted({ $exists: false }) },
+            { 'lastMessage.sentAt': trusted({ $lte: sentAt }) },
+          ],
+        },
+        {
+          $set: { lastMessage: { senderId: user.id, body: preview(body), sentAt } },
+          $max: { lastActivityAt: now },
+        },
+      );
+      if (moved.matchedCount === 0 && !(await models.Match.exists({ _id: matchId, endedAt: null }))) {
+        // The match ended while we wrote: never keep messages for an ended match.
+        await models.Message.deleteMany({ matchId });
+        throw gone();
+      }
+      return messageView(saved, user.id);
+    },
+
+    /** GET /matches/unread-count: conversations whose latest message you haven't read. */
+    async unreadCount(user: CurrentUser) {
+      const candidates = await models.Match.find(
+        {
+          endedAt: null,
+          ...memberOf(user.id),
+          'lastMessage.senderId': trusted({ $exists: true, $ne: user.id }),
+        },
+        '_id userA userB createdAt lastMessage readAt',
+      )
+        .limit(500)
+        .lean<MatchLean[]>()
+        .then((rows) => rows.map(normaliseReadAt).filter((m) => isUnread(m, user.id)));
+      if (candidates.length === 0) return { count: 0 };
+      const otherIds = candidates.map((m) => other(m, user.id));
+      const [shown, blocks] = await Promise.all([
+        models.Profile.find({ ...profiles.showableFilter(), _id: trusted({ $in: otherIds }) }, '_id').lean<
+          { _id: string }[]
+        >(),
+        models.Block.find(
+          {
+            $or: [
+              { blockerId: user.id, blockedId: trusted({ $in: otherIds }) },
+              { blockedId: user.id, blockerId: trusted({ $in: otherIds }) },
+            ],
+          },
+          'blockerId blockedId',
+        ).lean<{ blockerId: string; blockedId: string }[]>(),
+      ]);
+      const visible = new Set(shown.map((p) => p._id));
+      const blocked = new Set(blocks.map((b) => (b.blockerId === user.id ? b.blockedId : b.blockerId)));
+      return { count: otherIds.filter((id) => visible.has(id) && !blocked.has(id)).length };
     },
   };
 }

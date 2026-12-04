@@ -29,10 +29,30 @@ export const reportSchema = new Schema(
     targetId: { type: String, required: true },
     reason: { type: String, enum: REPORT_REASONS, required: true },
     details: { type: String, maxlength: 1000 },
-    /** The reported member's Break the Ice answer, copied only if both had answered (it was revealed). */
+    /**
+     * Copied before the match (and its content) is deleted: the reported member's Break the Ice answer,
+     * only if both had answered (it was revealed), and for a reported message, that message plus up to
+     * 10 before it. All of it is text the reporter had already seen.
+     */
     evidence: {
       type: new Schema(
-        { icebreakerQuestion: { type: String }, icebreakerAnswer: { type: String } },
+        {
+          icebreakerQuestion: { type: String },
+          icebreakerAnswer: { type: String },
+          messages: {
+            type: [
+              new Schema(
+                {
+                  from: { type: String, enum: ['reporter', 'reported'], required: true },
+                  body: { type: String, required: true },
+                  sentAt: { type: Date, required: true },
+                },
+                { _id: false, strict: 'throw' },
+              ),
+            ],
+            default: undefined,
+          },
+        },
         { _id: false, strict: 'throw' },
       ),
       required: false,

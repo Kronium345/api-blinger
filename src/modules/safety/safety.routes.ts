@@ -17,6 +17,11 @@ export const ReportBody = z.strictObject({
   targetId: id,
   reason: z.enum(REPORT_REASONS),
   details: z.string().trim().max(1000).optional(),
+  /** A chat message from the reported member, kept with the report with up to 10 messages before it. */
+  messageId: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .optional(),
 });
 
 type Validated<T> = { body: T; params: T };

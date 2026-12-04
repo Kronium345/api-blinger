@@ -1,8 +1,9 @@
-import type { Connection } from 'mongoose';
+import { trusted, type Connection } from 'mongoose';
 import { consentSchema, selfIdentificationSchema } from '../modules/consent/consent.model.js';
 import { outboxSchema } from '../jobs/outbox.model.js';
 import { refreshSessionSchema } from '../modules/auth/refresh-session.model.js';
 import { icebreakerResponseSchema } from '../modules/matches/icebreaker.model.js';
+import { messageSchema } from '../modules/matches/message.model.js';
 import { decisionSchema, matchSchema } from '../modules/matching/matching.model.js';
 import { agreementSchema, profileSchema } from '../modules/profiles/profile.model.js';
 import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
@@ -36,6 +37,7 @@ function register(connection: Connection) {
       icebreakerResponseSchema,
       'icebreaker_responses',
     ),
+    Message: connection.model('Message', messageSchema, 'messages'),
     Block: connection.model('Block', blockSchema, 'blocks'),
     Report: connection.model('Report', reportSchema, 'reports'),
   };
@@ -61,4 +63,10 @@ export async function syncIndexes(models: Models): Promise<void> {
     await model.createCollection().catch(() => undefined);
     await model.createIndexes();
   }
+  // Matches made before chat have no lastActivityAt; the Matches list sorts on it. Idempotent.
+  await models.Match.updateMany(
+    { lastActivityAt: trusted({ $exists: false }) },
+    [{ $set: { lastActivityAt: '$createdAt' } }],
+    { updatePipeline: true },
+  );
 }

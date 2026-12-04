@@ -568,6 +568,7 @@ describe('matches and Break the Ice', () => {
         ...pair,
         createdAt: at,
         updatedAt: at,
+        lastActivityAt: at,
       } as never);
     }
     await ctx.services.models.Profile.updateOne({ _id: others[31]!.id }, { $set: { visible: false } });
@@ -589,6 +590,216 @@ describe('matches and Break the Ice', () => {
     const s = await signIn(ctx.app, 'newbie');
     const res = await request(ctx.app).get('/api/v1/matches').set(bearer(s)).expect(409);
     expect(res.body.error.code).toBe('PROFILE_REQUIRED');
+  });
+});
+
+describe('chat', () => {
+  async function matched(ctx: ReturnType<typeof makeApp>, a: string, b: string) {
+    const x = await member(ctx, a);
+    const y = await member(ctx, b);
+    await like(ctx.app, x.session, y.id).expect(200);
+    const res = await like(ctx.app, y.session, x.id).expect(200);
+    return { x, y, matchId: res.body.data.matchId as string };
+  }
+  let clientCounter = 0;
+  const send = (
+    app: App,
+    s: Session,
+    matchId: string,
+    body: string,
+    clientId = `client-${++clientCounter}-abc`,
+  ) => request(app).post(`/api/v1/matches/${matchId}/messages`).set(bearer(s)).send({ body, clientId });
+  const read = (app: App, s: Session, matchId: string, query = '') =>
+    request(app).get(`/api/v1/matches/${matchId}/messages${query}`).set(bearer(s));
+  type Msg = { id: string; from: 'me' | 'them'; body: string; sentAt: string; clientId?: string };
+  const items = (res: { body: unknown }) => (res.body as { data: { items: Msg[] } }).data.items;
+  const cursorOf = (m: Msg) => `${Date.parse(m.sentAt)}-${m.id}`;
+
+  it('both members send and read; anyone else, an ended match and a blocked pair get 404', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    const sent = await send(ctx.app, x.session, matchId, '  Hello there  ', 'client-hello-1').expect(201);
+    expect(sent.body.data).toMatchObject({ from: 'me', body: 'Hello there', clientId: 'client-hello-1' });
+    const theirs = items(await read(ctx.app, y.session, matchId).expect(200));
+    expect(theirs).toHaveLength(1);
+    expect(theirs[0]).toMatchObject({ from: 'them', body: 'Hello there' });
+    expect(theirs[0]).not.toHaveProperty('clientId');
+    expect(items(await read(ctx.app, x.session, matchId).expect(200))[0]).toMatchObject({ from: 'me' });
+
+    const cy = await member(ctx, 'cy');
+    await read(ctx.app, cy.session, matchId).expect(404);
+    await send(ctx.app, cy.session, matchId, 'Hi').expect(404);
+
+    const other = await matched(ctx, 'di', 'ed');
+    await request(ctx.app)
+      .post('/api/v1/blocks')
+      .set(bearer(other.x.session))
+      .send({ targetId: other.y.id })
+      .expect(201);
+    await send(ctx.app, other.y.session, other.matchId, 'Hi').expect(404);
+    await read(ctx.app, other.x.session, other.matchId).expect(404);
+  });
+
+  it('refuses links and blocked words, allows contact details, and checks length after trimming', async () => {
+    const ctx = makeApp();
+    const { x, matchId } = await matched(ctx, 'ada', 'bo');
+    const link = await send(ctx.app, x.session, matchId, 'look at www.example.net').expect(400);
+    expect(link.body.error).toMatchObject({ code: 'INVALID_TEXT', details: { field: 'body' } });
+    await send(ctx.app, x.session, matchId, 'My number is 07700 900123').expect(201);
+    const blank = await send(ctx.app, x.session, matchId, '    ').expect(400);
+    expect(blank.body.error.code).toBe('VALIDATION_ERROR');
+    await send(ctx.app, x.session, matchId, 'a'.repeat(1001)).expect(400);
+  });
+
+  it('stores a retried clientId once, and allows 10 in a row before the other replies', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    const first = await send(ctx.app, x.session, matchId, 'One', 'client-retry-1').expect(201);
+    const again = await send(ctx.app, x.session, matchId, 'One', 'client-retry-1').expect(201);
+    expect(again.body.data.id).toBe(first.body.data.id);
+    for (let i = 2; i <= 10; i++) await send(ctx.app, x.session, matchId, `Message ${i}`).expect(201);
+    const limited = await send(ctx.app, x.session, matchId, 'Eleven').expect(429);
+    expect(limited.body.error.code).toBe('MESSAGE_LIMIT');
+    expect(await ctx.services.models.Message.countDocuments({ matchId })).toBe(10);
+    await send(ctx.app, y.session, matchId, 'A reply').expect(201);
+    await send(ctx.app, x.session, matchId, 'Eleven').expect(201);
+  });
+
+  it('polls with after, pages back with before, newest first', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    const base = Date.UTC(2026, 0, 15, 9, 0);
+    await ctx.services.models.Message.insertMany(
+      Array.from({ length: 55 }, (_, i) => ({
+        matchId,
+        senderId: i % 2 ? x.id : y.id,
+        body: `m${i}`,
+        clientId: `seed-client-${i}`,
+        createdAt: new Date(base + i * 1000),
+      })),
+    );
+    const page1 = await read(ctx.app, x.session, matchId).expect(200);
+    expect(items(page1)).toHaveLength(50);
+    expect(items(page1)[0]!.body).toBe('m54');
+    const page2 = await read(
+      ctx.app,
+      x.session,
+      matchId,
+      `?before=${page1.body.data.nextCursor as string}`,
+    ).expect(200);
+    expect(items(page2).map((m) => m.body)).toEqual(['m4', 'm3', 'm2', 'm1', 'm0']);
+    expect(page2.body.data.nextCursor).toBeNull();
+
+    const newest = items(page1)[0]!;
+    expect(items(await read(ctx.app, x.session, matchId, `?after=${cursorOf(newest)}`).expect(200))).toEqual(
+      [],
+    );
+    await send(ctx.app, y.session, matchId, 'New one').expect(201);
+    await send(ctx.app, y.session, matchId, 'And another').expect(201);
+    const polled = items(await read(ctx.app, x.session, matchId, `?after=${cursorOf(newest)}`).expect(200));
+    expect(polled.map((m) => m.body)).toEqual(['And another', 'New one']);
+    await read(ctx.app, x.session, matchId, '?after=nonsense').expect(400);
+  });
+
+  it('orders the list by activity, previews the latest message and tracks unread per member', async () => {
+    const ctx = makeApp();
+    const one = await matched(ctx, 'ada', 'bo');
+    ctx.clock.set('2026-01-15T12:05:00Z'); // within the 15-minute access token
+    const z = await member(ctx, 'cy');
+    await like(ctx.app, one.x.session, z.id).expect(200);
+    await like(ctx.app, z.session, one.x.id).expect(200);
+    const list = async (s: Session) =>
+      (await request(ctx.app).get('/api/v1/matches').set(bearer(s)).expect(200)).body.data.items as {
+        matchId: string;
+        profile: { displayName: string };
+        lastMessage: { body: string; fromMe: boolean } | null;
+        unread: boolean;
+      }[];
+    const unread = async (s: Session) =>
+      (await request(ctx.app).get('/api/v1/matches/unread-count').set(bearer(s)).expect(200)).body.data
+        .count as number;
+
+    expect((await list(one.x.session)).map((m) => m.profile.displayName)).toEqual(['cy', 'bo']);
+    ctx.clock.set('2026-01-15T12:10:00Z');
+    await send(ctx.app, one.y.session, one.matchId, 'Hey ada').expect(201);
+
+    const mine = await list(one.x.session);
+    expect(mine.map((m) => m.profile.displayName)).toEqual(['bo', 'cy']);
+    expect(mine[0]).toMatchObject({ lastMessage: { body: 'Hey ada', fromMe: false }, unread: true });
+    expect(mine[1]).toMatchObject({ lastMessage: null, unread: false });
+    expect(await unread(one.x.session)).toBe(1);
+    expect((await list(one.y.session))[0]).toMatchObject({ lastMessage: { fromMe: true }, unread: false });
+    expect(await unread(one.y.session)).toBe(0);
+
+    await read(ctx.app, one.x.session, one.matchId).expect(200);
+    expect(await unread(one.x.session)).toBe(0);
+    expect((await list(one.x.session))[0]!.unread).toBe(false);
+  });
+
+  it('unmatch, block and account deletion delete the messages', async () => {
+    const ctx = makeApp();
+    const M = ctx.services.models.Message;
+    const a = await matched(ctx, 'ada', 'bo');
+    await send(ctx.app, a.x.session, a.matchId, 'Hi').expect(201);
+    await request(ctx.app)
+      .post(`/api/v1/matches/${a.matchId}/unmatch`)
+      .set(bearer(a.y.session))
+      .set(key())
+      .expect(204);
+    expect(await M.countDocuments({ matchId: a.matchId })).toBe(0);
+
+    const b = await matched(ctx, 'cy', 'di');
+    await send(ctx.app, b.x.session, b.matchId, 'Hi').expect(201);
+    await request(ctx.app)
+      .post('/api/v1/blocks')
+      .set(bearer(b.y.session))
+      .send({ targetId: b.x.id })
+      .expect(201);
+    expect(await M.countDocuments({ matchId: b.matchId })).toBe(0);
+
+    const c = await matched(ctx, 'ed', 'fi');
+    await send(ctx.app, c.x.session, c.matchId, 'Hi').expect(201);
+    await send(ctx.app, c.y.session, c.matchId, 'Hello').expect(201);
+    await ctx.services.models.User.updateOne({ _id: c.y.id }, { $set: { status: 'deleting' } });
+    await ctx.services.users.processDeletion(c.y.id);
+    expect(await M.countDocuments({ matchId: c.matchId })).toBe(0);
+  });
+
+  it('a reported message is kept with up to 10 before it; a message that is not theirs is refused', async () => {
+    const ctx = makeApp();
+    const { x, y, matchId } = await matched(ctx, 'ada', 'bo');
+    for (let i = 0; i < 6; i++) {
+      await send(ctx.app, x.session, matchId, `x${i}`).expect(201);
+      await send(ctx.app, y.session, matchId, `y${i}`).expect(201);
+    }
+    const msgs = items(await read(ctx.app, x.session, matchId).expect(200));
+    const mineId = msgs.find((m) => m.from === 'me')!.id;
+    await request(ctx.app)
+      .post('/api/v1/reports')
+      .set(bearer(x.session))
+      .send({ targetId: y.id, reason: 'harassment', messageId: mineId })
+      .expect(404);
+    const reported = msgs.find((m) => m.body === 'y5')!;
+    await request(ctx.app)
+      .post('/api/v1/reports')
+      .set(bearer(x.session))
+      .send({ targetId: y.id, reason: 'harassment', messageId: reported.id })
+      .expect(201);
+    const report = await ctx.services.models.Report.findOne({ reporterId: x.id }).lean<{
+      evidence?: { messages?: { from: string; body: string }[] };
+    }>();
+    const kept = report?.evidence?.messages ?? [];
+    expect(kept).toHaveLength(11);
+    expect(kept[kept.length - 1]).toMatchObject({ from: 'reported', body: 'y5' });
+    expect(kept[0]).toMatchObject({ from: 'reported', body: 'y0' });
+    expect(await ctx.services.models.Message.countDocuments({ matchId })).toBe(0);
+  });
+
+  it('never logs message text', async () => {
+    const ctx = makeApp();
+    const { x, matchId } = await matched(ctx, 'ada', 'bo');
+    await send(ctx.app, x.session, matchId, 'a very private sentence').expect(201);
+    expect(ctx.logLines.join('\n')).not.toContain('a very private sentence');
   });
 });
 

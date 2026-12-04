@@ -139,6 +139,35 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
   the reported member's answer is copied into `Report.evidence` first, only if both had answered (the reporter had
   seen it). Answers are never used for discovery, analytics, notifications, logs or AI.
 
+## Chat (decided 2026-12-04)
+
+- **Who and what:** any active match can message straight away (Break the Ice is never a gate). Free and unmetered,
+  never gated by Blinger Plus. Text only, 1–1000 characters after trimming. A match the actor isn't in, an ended match
+  and a blocked pair are the same 404 for reading and sending.
+- **Text checks** (`isAcceptableChatText`): links and the blocklist are refused (`400 INVALID_TEXT`); phone numbers and
+  handles are allowed, since swapping contacts with a match is normal. The app shows a safety tip instead. Stopgap
+  until moderation exists.
+- **Limits:** at most 10 messages in a row before the other member replies (`429 MESSAGE_LIMIT`) and 20 a minute
+  per sender. Chat reads (`GET /matches`, `/matches/unread-count`, `/matches/:id/messages`) are limited per member
+  (90 a minute) and skip the shared per-IP limiter, so members behind one carrier or office address don't use up
+  each other's allowance. In-memory stores, so this assumes the single Render instance.
+- **Delivery:** polling, no WebSocket (the app polls an open chat every 4 s, the list every 20 s and the badge every
+  30 s, foreground only). `after` returns only newer messages. Socket.IO is a separate, later decision.
+- **Retry-safe:** each message carries an app-chosen `clientId`; a unique index on `(matchId, senderId, clientId)`
+  stores a retry once.
+- **Read state:** `Match.readAt[memberId]` is updated when a member reads the chat and is used only for their own
+  unread marker and the tab badge count. There are no read receipts or typing indicators: the other member never
+  learns whether a message was read.
+- **List order:** `Match.lastActivityAt` (set when the match is made and on every message) with a denormalised
+  `lastMessage` preview (120 characters). Older matches are backfilled from `createdAt` by `syncIndexes`.
+- **Retention:** messages are hard-deleted when the match ends (unmatch, block, report, account deletion; deletion
+  also removes the member's own messages). A report with `messageId` first copies that message and up to 10 before it
+  (both sides, labelled reporter/reported) into `Report.evidence.messages`, kept for the safety retention period.
+- **Never used elsewhere:** messages are never sent to AI, analytics, notifications or logs (the access log records
+  method, path and status only; the report log records how many messages were kept, never their text).
+- **Not built:** media, reactions, editing or unsending, push notifications for messages (needs server push),
+  automated moderation and moderator tools.
+
 ## Other notes
 
 - `package.json` already listed **bcrypt** and **nodemailer** before Phase 1. They are unused (sessions use

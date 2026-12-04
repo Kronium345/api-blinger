@@ -1116,13 +1116,73 @@
             "required": [
               "status"
             ]
+          },
+          "lastMessage": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "fromMe": {
+                "type": "boolean"
+              },
+              "sentAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "body",
+              "fromMe",
+              "sentAt"
+            ],
+            "description": "Preview of the latest message (up to 120 characters), or null."
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "The latest message is from them and you have not opened the chat since."
           }
         },
         "required": [
           "matchId",
           "matchedAt",
           "profile",
-          "icebreaker"
+          "icebreaker",
+          "lastMessage",
+          "unread"
+        ]
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "me",
+              "them"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string",
+            "description": "Only on your own messages."
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "body",
+          "sentAt"
         ]
       },
       "MatchDetail": {
@@ -3040,7 +3100,7 @@
           "Matches"
         ],
         "summary": "Your active matches",
-        "description": "Newest first, up to 30 a page. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED).",
+        "description": "Most recent activity (latest message, else when you matched) first, up to 30 a page. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED). Limited per member (90 a minute with the other chat reads).",
         "security": [
           {
             "bearerAuth": []
@@ -3129,6 +3189,320 @@
           },
           "429": {
             "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/unread-count": {
+      "get": {
+        "tags": [
+          "Matches"
+        ],
+        "summary": "How many conversations have unread messages",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "count"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/{matchId}/messages": {
+      "get": {
+        "tags": [
+          "Matches"
+        ],
+        "summary": "Messages in a match",
+        "description": "Newest first, 50 a page. `before` pages back through history; `after` returns only newer messages (for polling every few seconds). Reading marks the conversation read for you; the other member never sees whether you have read it.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "matchId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "after",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Message"
+                          }
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: not your match, ended, or blocked (indistinguishable on purpose).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Matches"
+        ],
+        "summary": "Send a message",
+        "description": "Text only, 1–1000 characters. Links and blocked words are refused; contact details are allowed. Free and unmetered, but at most 10 in a row before the other member replies and 20 a minute. A retry with the same `clientId` returns the stored message.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "matchId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "clientId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "body",
+                  "clientId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Message"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR or INVALID_TEXT (details.field = body).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: not your match, ended, or blocked (indistinguishable on purpose).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "MESSAGE_LIMIT (wait for a reply) or RATE_LIMITED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3369,7 +3743,7 @@
           "Matches"
         ],
         "summary": "Unmatch",
-        "description": "Ends the match for both members, permanently; the other member is not notified. Break the Ice answers are deleted. Idempotent.",
+        "description": "Ends the match for both members, permanently; the other member is not notified. Break the Ice answers and messages are deleted. Idempotent.",
         "security": [
           {
             "bearerAuth": []
@@ -3745,6 +4119,10 @@
                   "details": {
                     "type": "string",
                     "maxLength": 1000
+                  },
+                  "messageId": {
+                    "type": "string",
+                    "description": "A chat message from the reported member. It and up to 10 messages before it are kept with the report."
                   }
                 },
                 "required": [
@@ -3814,7 +4192,7 @@
             }
           },
           "404": {
-            "description": "Member not found.",
+            "description": "Member not found, or the message is not theirs in an active match with you.",
             "content": {
               "application/json": {
                 "schema": {

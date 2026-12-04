@@ -2,6 +2,7 @@ import { trusted } from 'mongoose';
 import type { Models } from '../../database/models.js';
 import { isDuplicateKey } from '../../jobs/outbox.js';
 import { AppError, ErrorCode } from '../../lib/errors.js';
+import type { Clock } from '../../lib/clock.js';
 import type { Logger } from '../../lib/logger.js';
 import {
   PROFILE_FIELDS,
@@ -43,8 +44,9 @@ export function createMatchingService(deps: {
   subscriptions: SubscriptionsService;
   usage: UsageService;
   logger: Logger;
+  clock: Clock;
 }) {
-  const { models, profiles, subscriptions, usage } = deps;
+  const { models, profiles, subscriptions, usage, clock } = deps;
 
   /** Everyone this member must not see: themself and blocks in either direction. */
   async function blockedIds(userId: string): Promise<string[]> {
@@ -95,7 +97,7 @@ export function createMatchingService(deps: {
     try {
       const doc = await models.Match.findOneAndUpdate(
         pair,
-        { $setOnInsert: pair },
+        { $setOnInsert: { ...pair, lastActivityAt: clock.now() } },
         { upsert: true, returnDocument: 'after' },
       ).lean<{
         _id: string;

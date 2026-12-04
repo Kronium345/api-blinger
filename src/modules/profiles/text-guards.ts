@@ -88,6 +88,14 @@ export function isAcceptableText(text: string): boolean {
   return !containsContactInfo(text) && !containsBlockedWord(text);
 }
 
+/**
+ * Chat between two matched members: links are refused (phishing and scam vector) and so is the
+ * blocklist, but phone numbers and handles are allowed, since swapping contacts with a match is normal.
+ */
+export function isAcceptableChatText(text: string): boolean {
+  return !URL_PATTERN.test(text) && !containsBlockedWord(text);
+}
+
 /** Trim, collapse whitespace. Comparison key is the case-folded form. */
 export function normaliseInterest(raw: string): string {
   return raw.normalize('NFC').trim().replace(/\s+/g, ' ');

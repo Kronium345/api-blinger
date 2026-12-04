@@ -36,6 +36,7 @@ export const ErrorCode = {
   AGREEMENT_REQUIRED: 'AGREEMENT_REQUIRED',
   CONSENT_OUTDATED: 'CONSENT_OUTDATED',
   ALREADY_ANSWERED: 'ALREADY_ANSWERED',
+  MESSAGE_LIMIT: 'MESSAGE_LIMIT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

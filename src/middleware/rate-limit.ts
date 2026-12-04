@@ -8,6 +8,8 @@ export interface RateLimitSettings {
   /** Optional key, e.g. authenticated user ID; defaults to client IP (respecting `trust proxy`). */
   keyGenerator?: Options['keyGenerator'];
   store?: Options['store'];
+  /** Requests this limiter ignores (they are limited elsewhere). */
+  skip?: Options['skip'];
 }
 
 /**
@@ -23,6 +25,7 @@ export function createRateLimiter(settings: RateLimitSettings): RequestHandler {
     legacyHeaders: false,
     ...(settings.keyGenerator ? { keyGenerator: settings.keyGenerator } : {}),
     ...(settings.store ? { store: settings.store } : {}),
+    ...(settings.skip ? { skip: settings.skip } : {}),
     handler: (_req, res, next) => {
       const retryAfter = Number(res.getHeader('Retry-After')) || Math.ceil(settings.windowMs / 1000);
       next(AppError.rateLimited(retryAfter));

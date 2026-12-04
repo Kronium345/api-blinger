@@ -71,6 +71,10 @@ export function registerSafetyDocs(registry: OpenAPIRegistry) {
           targetId: z.string(),
           reason: z.enum(REPORT_REASONS),
           details: z.string().max(1000).optional(),
+          messageId: z.string().optional().openapi({
+            description:
+              'A chat message from the reported member. It and up to 10 messages before it are kept with the report.',
+          }),
         }),
       ),
     },
@@ -79,7 +83,7 @@ export function registerSafetyDocs(registry: OpenAPIRegistry) {
         description: 'Received',
         ...json(dataEnvelope(z.object({ reportId: z.string(), status: z.literal('received') }))),
       },
-      404: errorResponse('Member not found.'),
+      404: errorResponse('Member not found, or the message is not theirs in an active match with you.'),
       ...authErrors,
     },
   });

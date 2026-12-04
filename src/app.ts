@@ -10,7 +10,7 @@ import { corsPolicy, securityHeaders } from './middleware/security.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { authenticate } from './modules/auth/authenticate.js';
-import { matchesRouter } from './modules/matches/matches.routes.js';
+import { isPollRequest, matchesRouter } from './modules/matches/matches.routes.js';
 import { matchingRouter } from './modules/matching/matching.routes.js';
 import { consentRouter } from './modules/consent/consent.routes.js';
 import { profilesRouter } from './modules/profiles/profiles.routes.js';
@@ -45,7 +45,9 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/health', healthRouter(createHealthService(deps)));
 
   const v1 = Router();
-  v1.use(createRateLimiter(config.http.rateLimit));
+  // Chat polling is limited per member in the matches router instead, so members sharing one
+  // network address (mobile carriers, offices) don't use up each other's allowance.
+  v1.use(createRateLimiter({ ...config.http.rateLimit, skip: isPollRequest }));
   v1.use(express.json({ limit: config.http.bodyLimit, strict: true, type: 'application/json' }));
   v1.use(metaRouter());
 

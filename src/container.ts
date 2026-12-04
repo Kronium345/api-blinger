@@ -205,7 +205,7 @@ export function createServices(deps: {
   const usage = createUsageService({ models, subscriptions, clock });
   const profiles = createProfilesService({ models, clock, isProduction: config.isProduction });
   const consent = createConsentService({ models, clock });
-  const matching = createMatchingService({ models, profiles, subscriptions, usage, logger });
+  const matching = createMatchingService({ models, profiles, subscriptions, usage, logger, clock });
   const matches = createMatchesService({ models, profiles, clock });
   const safety = createSafetyService({ models, clock, logger });
   const ai = createAiService({

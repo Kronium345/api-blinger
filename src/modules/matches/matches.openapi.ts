@@ -24,8 +24,25 @@ const MatchSummarySchema = z
     matchedAt: z.string(),
     profile: ProfileSchema,
     icebreaker: z.object({ status: z.enum(['your_turn', 'waiting', 'revealed']) }),
+    lastMessage: z
+      .object({ body: z.string(), fromMe: z.boolean(), sentAt: z.string() })
+      .nullable()
+      .openapi({ description: 'Preview of the latest message (up to 120 characters), or null.' }),
+    unread: z
+      .boolean()
+      .openapi({ description: 'The latest message is from them and you have not opened the chat since.' }),
   })
   .openapi('MatchSummary');
+
+const MessageSchema = z
+  .object({
+    id: z.string(),
+    from: z.enum(['me', 'them']),
+    body: z.string(),
+    sentAt: z.string(),
+    clientId: z.string().optional().openapi({ description: 'Only on your own messages.' }),
+  })
+  .openapi('Message');
 
 const MatchDetailSchema = z
   .object({
@@ -47,7 +64,7 @@ export function registerMatchesDocs(registry: OpenAPIRegistry) {
     tags: ['Matches'],
     summary: 'Your active matches',
     description:
-      'Newest first, up to 30 a page. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED).',
+      'Most recent activity (latest message, else when you matched) first, up to 30 a page. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED). Limited per member (90 a minute with the other chat reads).',
     security: bearer,
     request: { query: z.object({ cursor: z.string().optional() }) },
     responses: {
@@ -59,6 +76,55 @@ export function registerMatchesDocs(registry: OpenAPIRegistry) {
       },
       409: errorResponse('PROFILE_REQUIRED: finish onboarding first.'),
       ...authErrors,
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/matches/unread-count',
+    tags: ['Matches'],
+    summary: 'How many conversations have unread messages',
+    security: bearer,
+    responses: {
+      200: { description: 'Count', ...json(dataEnvelope(z.object({ count: z.number().int() }))) },
+      ...authErrors,
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/matches/{matchId}/messages',
+    tags: ['Matches'],
+    summary: 'Messages in a match',
+    description:
+      'Newest first, 50 a page. `before` pages back through history; `after` returns only newer messages (for polling every few seconds). Reading marks the conversation read for you; the other member never sees whether you have read it.',
+    security: bearer,
+    request: {
+      params: matchId,
+      query: z.object({ before: z.string().optional(), after: z.string().optional() }),
+    },
+    responses: {
+      200: {
+        description: 'Page',
+        ...json(dataEnvelope(z.object({ items: z.array(MessageSchema), nextCursor: z.string().nullable() }))),
+      },
+      404: notFound,
+      ...authErrors,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/matches/{matchId}/messages',
+    tags: ['Matches'],
+    summary: 'Send a message',
+    description:
+      'Text only, 1–1000 characters. Links and blocked words are refused; contact details are allowed. Free and unmetered, but at most 10 in a row before the other member replies and 20 a minute. A retry with the same `clientId` returns the stored message.',
+    security: bearer,
+    request: { params: matchId, body: json(z.object({ body: z.string(), clientId: z.string() })) },
+    responses: {
+      201: { description: 'Sent', ...json(dataEnvelope(MessageSchema)) },
+      400: errorResponse('VALIDATION_ERROR or INVALID_TEXT (details.field = body).'),
+      404: notFound,
+      ...authErrors,
+      429: errorResponse('MESSAGE_LIMIT (wait for a reply) or RATE_LIMITED.'),
     },
   });
   registry.registerPath({
@@ -98,7 +164,7 @@ export function registerMatchesDocs(registry: OpenAPIRegistry) {
     tags: ['Matches'],
     summary: 'Unmatch',
     description:
-      'Ends the match for both members, permanently; the other member is not notified. Break the Ice answers are deleted. Idempotent.',
+      'Ends the match for both members, permanently; the other member is not notified. Break the Ice answers and messages are deleted. Idempotent.',
     security: bearer,
     parameters: [idempotencyHeader],
     request: { params: matchId },
