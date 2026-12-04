@@ -8,7 +8,10 @@ import { createRateLimiter } from './middleware/rate-limit.js';
 import { requestId } from './middleware/request-id.js';
 import { corsPolicy, securityHeaders } from './middleware/security.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
+import { authRouter } from './modules/auth/auth.routes.js';
 import { authenticate } from './modules/auth/authenticate.js';
+import { matchingRouter } from './modules/matching/matching.routes.js';
+import { safetyRouter } from './modules/safety/safety.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { subscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
 import { usageRouter } from './modules/usage/usage.routes.js';
@@ -72,10 +75,13 @@ export function createApp(deps: AppDependencies): Express {
   );
 
   v1.use(webhooksRouter({ webhook: services.webhook }));
+  v1.use(authRouter({ auth: services.auth }));
   v1.use(usersRouter({ users: services.users, clock: deps.clock, auth: authAllowSuspended }));
   v1.use(subscriptionsRouter({ subscriptions: services.subscriptions, auth }));
   v1.use(usageRouter({ usage: services.usage, auth }));
   v1.use(aiRouter({ ai: services.ai, auth }));
+  v1.use(matchingRouter({ matching: services.matching, profiles: services.profiles, auth }));
+  v1.use(safetyRouter({ safety: services.safety, auth }));
   app.use('/api/v1', v1);
 
   app.get('/', (_req, res) => {

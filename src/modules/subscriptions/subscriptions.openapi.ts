@@ -12,6 +12,17 @@ export const CapabilitiesSchema = z
   })
   .openapi('Capabilities');
 
+const Window = z.object({ daily: z.number().int().optional(), monthly: z.number().int().optional() });
+const PlanEntry = z.object({
+  limits: z.object({ likes: Window, undo: Window, sparkCoach: Window }),
+  capabilities: CapabilitiesSchema,
+});
+export const PlanCatalogSchema = z
+  .object({ planVersion: z.string(), free: PlanEntry, plus: PlanEntry })
+  .openapi('PlanCatalog', {
+    description: 'Both plans, so the paywall can show what Plus adds. Same names as /usage/me.',
+  });
+
 const SubscriptionSchema = z
   .object({
     plan: z.enum(['free', 'plus']),
@@ -25,6 +36,7 @@ const SubscriptionSchema = z
     }),
     capabilities: CapabilitiesSchema,
     usageUrl: z.string(),
+    catalog: PlanCatalogSchema,
   })
   .openapi('Subscription');
 

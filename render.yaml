@@ -35,7 +35,18 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
-      # Identity provider (JWKS). Until set, authenticated routes return 503 in production.
+      # Blinger sessions (POST /api/v1/auth/:provider). Render generates each once (256-bit random) and
+      # keeps it; changing either signs everyone out. Until both exist, sign-in returns 503 in production.
+      - key: ACCESS_TOKEN_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_PEPPER
+        generateValue: true
+      # Accepted ID-token audiences: the iOS bundle ID for Apple; the Google OAuth web client ID(s).
+      - key: APPLE_AUDIENCES
+        value: com.kronium.blinger
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      # Optional external OIDC issuer (JWKS), tried after Blinger's own tokens. Leave unset.
       - key: AUTH_ISSUER
         sync: false
       - key: AUTH_AUDIENCE

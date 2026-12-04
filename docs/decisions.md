@@ -53,26 +53,52 @@ never takes traffic. `TRUST_PROXY=1` covers Render's load balancer. Production M
 Atlas in an EU region (not provisioned). The in-memory rate-limit store fits a single Render instance; a shared
 store is required before scaling to more instances.
 
-## Open conflicts with the mobile app (`blinger`), not yet resolved
+## Sessions and sign-in (decided 2026-12-04)
 
-The mobile `src/api/http/http-api.ts` was written against an earlier sketch. Nothing in the mobile repo was
-changed. These need an explicit, coordinated decision before Phase 2 routes ship:
+- **api-blinger issues its own sessions.** `POST /api/v1/auth/:provider { idToken }` verifies a Sign in with Apple
+  or Google ID token against the provider's published keys (`jose` remote JWKS: signature, issuer, audience,
+  expiry). Audiences: `APPLE_AUDIENCES` (iOS bundle ID) and `GOOGLE_CLIENT_IDS` (the OAuth web client ID the app
+  uses for native sign-in). The user is found or created by `(oidc:<provider>, subject)`; the subject is never the
+  billing ID, and only a provider-verified email is stored (restricted field).
+- **Access token:** HS256 JWT signed with `ACCESS_TOKEN_SECRET`, 15 minutes, `sub` = internal user ID, `auth_time` =
+  the last real sign-in. Only this API signs and verifies it, so a shared secret is enough (no JWKS to publish).
+- **Refresh token:** 32 random bytes, stored only as an HMAC with `REFRESH_TOKEN_PEPPER`, 30 days, single use. Each
+  refresh rotates it inside a family; presenting an already-rotated token revokes the whole family (theft
+  detection). `POST /auth/logout` ends the family. Account deletion revokes all of a user's sessions.
+- **Re-auth:** refreshes keep `auth_time`, so `DELETE /users/me` (needs `auth_time` within 10 minutes) requires a
+  fresh provider sign-in, not just a refresh.
+- **Environments:** without both secrets, development and test use random per-process values; production refuses
+  sign-in (503). FICTIONAL `mock:<provider>:<id>` ID tokens (and `mock:<subject>` access tokens) are accepted
+  outside production only. An external OIDC issuer (`AUTH_ISSUER`/`AUDIENCE`/`JWKS_URL`) can still be configured
+  and is tried after Blinger's own tokens.
+- **bcrypt** stays unused: there are no passwords.
 
-| Topic          | Mobile today                          | AGENTS.md (implemented here)                                 | Suggested resolution                                                                    |
-| -------------- | ------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Base path      | `/v1/...`                             | `/api/v1/...`                                                | Mobile sets `EXPO_PUBLIC_API_URL=<host>/api` or updates paths.                          |
-| Response shape | Reads payload directly                | `{ data, meta? }` envelope                                   | Mobile unwraps `data` in `request()`.                                                   |
-| Error shape    | `error.message`, `error.code`         | Same, plus `requestId`                                       | Compatible. Note that `code` is UPPER_SNAKE here.                                       |
-| Own profile    | `GET /v1/me/profile`                  | `GET /profiles/me`                                           | Adopt `/profiles/me`.                                                                   |
-| Sign-in        | `POST /v1/auth/:provider { idToken }` | `/auth/register`, `/auth/login` (managed identity preferred) | Decide identity provider. The provider-token exchange fits the `IdentityProvider` port. |
-| Sign-out       | `POST /v1/auth/sign-out`              | `POST /auth/logout`                                          | Adopt `/auth/logout`.                                                                   |
-| Like/pass body | `{ targetId, decision }`              | `{ targetId, action }`                                       | Pick one name; spec says `action`.                                                      |
-| Block          | `POST /v1/blocks { targetId }`        | `POST /blocks`                                               | Compatible apart from the prefix.                                                       |
+## Discovery, likes and safety (decided 2026-12-04)
+
+- Profiles are keyed by user ID and hold only what other members may see (age, coarse area, goals, interests,
+  prompt). There is no onboarding yet, so the only profiles are FICTIONAL fixtures from `npm run db:seed`,
+  which refuses production; production never serves `isFixture` profiles. **No real member data until
+  onboarding, adult-eligibility checks and moderation exist.**
+- `GET /discovery` excludes self, decided profiles and blocks in both directions; 10 a page (20 with
+  `expandedCuratedQueue`). The `$nin` exclusion list grows with decisions: fine for the pilot, revisit with a
+  precomputed queue before scale.
+- `POST /likes` is one decision per pair. Likes reserve then commit the daily quota; passes are never metered. A
+  like is saved before checking for the reciprocal like, so of two simultaneous likes at least one sees the
+  other; the unique `(userA, userB)` index makes the match exactly once.
+- `POST /likes/undo` (Plus) removes the latest decision only if it is a pass whose target is still showable and
+  not blocked; refused undos are not charged.
+- `GET /likes/received` gives everyone the count; the list needs `incomingLikesList`.
+- Blocks end any match and hide both members everywhere; reports are stored (`open`) for moderation and also
+  block. Reports outlive account deletion for the safety retention period; decisions and blocks do not.
+- `/subscriptions/me` includes `catalog` (both plans' limits and capabilities from `plans.ts`).
+
+The earlier conflicts table with the mobile app is resolved: the app now uses `/api/v1`, the `{ data }` envelope,
+`/profiles/me`, `/auth/:provider`, `/auth/refresh`, `/auth/logout { refreshToken }` and `{ targetId, action }`.
 
 ## Other notes
 
-- `package.json` already listed **bcrypt** and **nodemailer** before Phase 1. They are unused. AGENTS.md §5
-  requires **Argon2id** if local auth is chosen, so bcrypt should be removed once the identity decision is made.
-  Nodemailer needs an approved email provider. Both were left in place pending your decision.
+- `package.json` already listed **bcrypt** and **nodemailer** before Phase 1. They are unused (sessions use
+  provider sign-in, no passwords). Nodemailer needs an approved email provider. Both were left in place pending
+  your decision to remove them.
 - Docker Desktop failed to start on the development machine during Phase 1, so the Docker image and compose
   file were written but not built locally. CI builds the image as a portability check; Render deploys use the native Node runtime instead. `npm run db:local` is a Docker-free local replica set.

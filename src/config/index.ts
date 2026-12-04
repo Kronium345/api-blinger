@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { parseEnv, type Env } from './env.js';
 
 export { ConfigError, parseEnv, type Env } from './env.js';
@@ -26,6 +27,18 @@ export interface AppConfig {
     jwksUrl: string | undefined;
     configured: boolean;
   };
+  /**
+   * Blinger's own sessions. Outside production, missing secrets are replaced by random per-process
+   * values (sessions then end on restart); in production sign-in is disabled until both are set.
+   */
+  sessions: {
+    configured: boolean;
+    issuer: string;
+    audience: string;
+    accessTokenTtlSeconds: number;
+    refreshTokenTtlDays: number;
+  };
+  identity: { appleAudiences: string[]; googleClientIds: string[] };
   revenueCat: {
     configured: boolean;
     environment: Env['REVENUECAT_ENVIRONMENT'];
@@ -50,6 +63,10 @@ export interface AppConfig {
 
 export function buildConfig(env: Env): AppConfig {
   const isProduction = env.NODE_ENV === 'production';
+  const ephemeral = () => (isProduction ? undefined : randomBytes(32).toString('base64url'));
+  const sessionsFromEnv = Boolean(env.ACCESS_TOKEN_SECRET && env.REFRESH_TOKEN_PEPPER);
+  const accessSecret = sessionsFromEnv ? env.ACCESS_TOKEN_SECRET : ephemeral();
+  const refreshPepper = sessionsFromEnv ? env.REFRESH_TOKEN_PEPPER : ephemeral();
   return {
     env: env.NODE_ENV,
     isProduction,
@@ -78,6 +95,14 @@ export function buildConfig(env: Env): AppConfig {
       jwksUrl: env.AUTH_JWKS_URL,
       configured: Boolean(env.AUTH_ISSUER && env.AUTH_AUDIENCE && env.AUTH_JWKS_URL),
     },
+    sessions: {
+      configured: Boolean(accessSecret && refreshPepper),
+      issuer: env.PUBLIC_API_URL ?? 'api-blinger',
+      audience: 'blinger-app',
+      accessTokenTtlSeconds: 15 * 60,
+      refreshTokenTtlDays: 30,
+    },
+    identity: { appleAudiences: env.APPLE_AUDIENCES, googleClientIds: env.GOOGLE_CLIENT_IDS },
     revenueCat: {
       configured: Boolean(env.REVENUECAT_SECRET_API_KEY && env.REVENUECAT_PROJECT_ID),
       environment: env.REVENUECAT_ENVIRONMENT,
@@ -92,8 +117,8 @@ export function buildConfig(env: Env): AppConfig {
       OPENAI_API_KEY: env.OPENAI_API_KEY,
       STORAGE_ACCESS_KEY: env.STORAGE_ACCESS_KEY,
       STORAGE_SECRET_KEY: env.STORAGE_SECRET_KEY,
-      ACCESS_TOKEN_SECRET: env.ACCESS_TOKEN_SECRET,
-      REFRESH_TOKEN_PEPPER: env.REFRESH_TOKEN_PEPPER,
+      ACCESS_TOKEN_SECRET: accessSecret,
+      REFRESH_TOKEN_PEPPER: refreshPepper,
       EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
     },
   };

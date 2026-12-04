@@ -4,6 +4,7 @@ import { enqueue, isDuplicateKey } from '../../jobs/outbox.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { VerifiedAccessToken } from '../auth/access-token.js';
+import type { VerifiedIdentity } from '../auth/identity-provider.js';
 import type { UserStatus } from './user.model.js';
 
 export const DELETE_USER_JOB = 'user.delete';
@@ -51,11 +52,48 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
      * Concurrent first requests converge on one user via the unique (issuer, subject) index.
      */
     async resolve(token: VerifiedAccessToken): Promise<CurrentUser> {
+      if (token.userId) {
+        // Blinger's own session token: the subject is the internal ID; the account must exist.
+        const own = await models.User.findById(token.userId).lean<UserLean>();
+        if (!own) throw AppError.unauthenticated('The access token is invalid or has expired.');
+        return toCurrentUser(own);
+      }
       const filter = { providerIssuer: token.issuer, providerSubject: token.subject };
       const existing = await models.User.findOne(filter).lean<UserLean>();
       if (existing) return toCurrentUser(existing);
       try {
         const [created] = await models.User.create([{ ...filter, status: 'pending' }]);
+        if (!created) throw new Error('user create returned nothing');
+        return toCurrentUser(created.toObject());
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        const winner = await models.User.findOne(filter).lean<UserLean>();
+        if (!winner) throw error;
+        return toCurrentUser(winner);
+      }
+    },
+
+    async findById(userId: string): Promise<CurrentUser | null> {
+      const doc = await models.User.findById(userId).lean<UserLean>();
+      return doc ? toCurrentUser(doc) : null;
+    },
+
+    /**
+     * Sign-in: find or create the account for a verified provider identity. Same race-safe pattern as
+     * resolve(); the verified email is stored only as a restricted field.
+     */
+    async findOrCreateByIdentity(identity: VerifiedIdentity): Promise<CurrentUser> {
+      const filter = { providerIssuer: `oidc:${identity.provider}`, providerSubject: identity.subject };
+      const existing = await models.User.findOne(filter).lean<UserLean>();
+      if (existing) return toCurrentUser(existing);
+      try {
+        const [created] = await models.User.create([
+          {
+            ...filter,
+            status: 'pending',
+            ...(identity.verifiedEmail ? { verifiedEmail: identity.verifiedEmail } : {}),
+          },
+        ]);
         if (!created) throw new Error('user create returned nothing');
         return toCurrentUser(created.toObject());
       } catch (error) {
@@ -86,6 +124,14 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
             { $set: { status: 'deleting', deletionRequestedAt: now } },
             { session, returnDocument: 'after' },
           ).lean<UserLean & { deletionRequestedAt?: Date }>();
+          // Every refresh token ends now; outstanding access tokens are refused by authenticate().
+          await models.RefreshSession.updateMany(
+            { userId, revokedAt: null },
+            { $set: { revokedAt: now } },
+            { session },
+          );
+          // The member disappears from discovery and likes at once.
+          await models.Profile.updateOne({ _id: userId }, { $set: { visible: false } }, { session });
           if (!updated) {
             const current = await models.User.findById(userId, null, { session }).lean<
               UserLean & { deletionRequestedAt?: Date }
@@ -118,6 +164,15 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
       if (user.status !== 'deleting') throw new Error('user is not pending deletion');
       await models.UsageOperation.deleteMany({ userId });
       await models.UsageCounter.deleteMany({ userId });
+      await models.RefreshSession.deleteMany({ userId });
+      await models.Profile.deleteOne({ _id: userId });
+      await models.Decision.deleteMany({ $or: [{ actorId: userId }, { targetId: userId }] });
+      await models.Block.deleteMany({ $or: [{ blockerId: userId }, { blockedId: userId }] });
+      await models.Match.updateMany(
+        { $or: [{ userA: userId }, { userB: userId }], endedAt: null },
+        { $set: { endedAt: clock.now(), endedReason: 'deleted' } },
+      );
+      // Reports stay for the safety retention period (docs/decisions.md).
       await models.User.updateOne(
         { _id: userId, status: 'deleting' },
         {

@@ -24,12 +24,21 @@ import {
   disabledAccessTokenVerifier,
   type AccessTokenVerifier,
 } from './modules/auth/access-token.js';
+import { createAuthService, type AuthService } from './modules/auth/auth.service.js';
 import { createMockIdentityProvider } from './modules/auth/identity-provider.mock.js';
+import {
+  composeIdentityProviders,
+  createOidcIdentityProvider,
+} from './modules/auth/identity-provider.oidc.js';
+import { composeVerifiers, createSessionTokens, type SessionTokens } from './modules/auth/session-tokens.js';
 import { disabledIdentityProvider, type IdentityProvider } from './modules/auth/identity-provider.js';
 import {
   createSubscriptionsService,
   type SubscriptionsService,
 } from './modules/subscriptions/subscriptions.service.js';
+import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
+import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
+import { createSafetyService, type SafetyService } from './modules/safety/safety.service.js';
 import { createUsageService, type UsageService } from './modules/usage/usage.service.js';
 import { createUsersService, DELETE_USER_JOB, type UsersService } from './modules/users/users.service.js';
 import {
@@ -40,6 +49,8 @@ import {
 
 export interface Providers {
   accessToken: AccessTokenVerifier;
+  /** Signs Blinger's own access tokens; null when sessions are not configured (production without secrets). */
+  sessionTokens: SessionTokens | null;
   identity: IdentityProvider;
   storage: StorageProvider;
   revenueCat: RevenueCatProvider;
@@ -55,8 +66,12 @@ export interface RuntimeState {
 export interface Services {
   models: Models;
   users: UsersService;
+  auth: AuthService;
   subscriptions: SubscriptionsService;
   usage: UsageService;
+  profiles: ProfilesService;
+  matching: MatchingService;
+  safety: SafetyService;
   ai: AiService;
   webhook: RevenueCatWebhookService;
   worker: OutboxWorker;
@@ -82,6 +97,16 @@ export interface AppDependencies {
 export function createProviders(config: AppConfig, clock: Clock = systemClock): Providers {
   const prod = config.isProduction;
 
+  const sessionTokens =
+    config.sessions.configured && config.secrets.ACCESS_TOKEN_SECRET
+      ? createSessionTokens({
+          secret: config.secrets.ACCESS_TOKEN_SECRET,
+          issuer: config.sessions.issuer,
+          audience: config.sessions.audience,
+          ttlSeconds: config.sessions.accessTokenTtlSeconds,
+        })
+      : null;
+
   let accessToken: AccessTokenVerifier;
   if (config.auth.configured && config.auth.issuer && config.auth.audience && config.auth.jwksUrl) {
     accessToken = createJwksAccessTokenVerifier({
@@ -92,6 +117,30 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
   } else {
     accessToken = prod ? disabledAccessTokenVerifier : createMockAccessTokenVerifier(() => clock.now());
   }
+
+  if (sessionTokens)
+    accessToken = composeVerifiers(
+      sessionTokens.verifier(() => clock.now()),
+      accessToken,
+    );
+
+  // Apple/Google: real verification for whichever audiences are configured; FICTIONAL `mock:` tokens
+  // are still accepted outside production so local development needs no provider accounts.
+  const { appleAudiences, googleClientIds } = config.identity;
+  const oidc =
+    appleAudiences.length > 0 || googleClientIds.length > 0
+      ? createOidcIdentityProvider(
+          {
+            ...(appleAudiences.length > 0 ? { apple: { audiences: appleAudiences } } : {}),
+            ...(googleClientIds.length > 0 ? { google: { audiences: googleClientIds } } : {}),
+          },
+          () => clock.now(),
+        )
+      : null;
+  const mockIdentity = prod ? null : createMockIdentityProvider();
+  const identity = oidc
+    ? composeIdentityProviders(oidc, mockIdentity)
+    : (mockIdentity ?? disabledIdentityProvider);
 
   let revenueCat: RevenueCatProvider;
   if (
@@ -113,8 +162,9 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
 
   return {
     accessToken,
+    sessionTokens,
     revenueCat,
-    identity: prod ? disabledIdentityProvider : createMockIdentityProvider(),
+    identity,
     storage: prod ? disabledStorageProvider : createMockStorageProvider(clock),
     ai: !prod && config.ai.enabled ? createMockAiProvider() : disabledAiProvider,
     push: prod ? disabledPushProvider : createMockPushProvider(),
@@ -131,6 +181,16 @@ export function createServices(deps: {
   const { config, providers, clock, logger } = deps;
   const models = createModels(deps.connection);
   const users = createUsersService({ models, clock });
+  const auth = createAuthService({
+    models,
+    users,
+    identity: providers.identity,
+    tokens: providers.sessionTokens,
+    refreshPepper: config.secrets.REFRESH_TOKEN_PEPPER,
+    refreshTtlDays: config.sessions.refreshTokenTtlDays,
+    clock,
+    logger,
+  });
   const subscriptions = createSubscriptionsService({
     models,
     revenueCat: providers.revenueCat,
@@ -139,6 +199,9 @@ export function createServices(deps: {
     logger,
   });
   const usage = createUsageService({ models, subscriptions, clock });
+  const profiles = createProfilesService({ models, isProduction: config.isProduction });
+  const matching = createMatchingService({ models, profiles, subscriptions, usage, logger });
+  const safety = createSafetyService({ models, clock, logger });
   const ai = createAiService({
     provider: providers.ai,
     enabled: config.ai.enabled,
@@ -169,5 +232,5 @@ export function createServices(deps: {
       await usage.recoverExpiredLeases();
     },
   });
-  return { models, users, subscriptions, usage, ai, webhook, worker };
+  return { models, users, auth, subscriptions, usage, profiles, matching, safety, ai, webhook, worker };
 }

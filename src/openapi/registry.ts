@@ -34,7 +34,7 @@ export function buildOpenApiDocument(registrars: DocsRegistrar[], serverUrl?: st
     type: 'http',
     scheme: 'bearer',
     bearerFormat: 'JWT',
-    description: 'Access token issued after sign-in (identity provider decision pending).',
+    description: 'Access token from POST /api/v1/auth/{provider} or /auth/refresh.',
   });
   for (const register of registrars) register(registry);
 
@@ -53,7 +53,10 @@ export function buildOpenApiDocument(registrars: DocsRegistrar[], serverUrl?: st
     tags: [
       { name: 'Health', description: 'Liveness and readiness probes (unversioned).' },
       { name: 'Meta', description: 'API metadata.' },
+      { name: 'Auth', description: 'Sign in with Apple or Google; refresh and end sessions.' },
       { name: 'Account', description: "The signed-in member's own account." },
+      { name: 'Discovery', description: 'Profiles, likes, passes, matches and undo.' },
+      { name: 'Safety', description: 'Block, unblock and report. Free for everyone.' },
       { name: 'Subscriptions', description: 'Blinger Plus state, verified server-side with RevenueCat.' },
       { name: 'Usage', description: 'Quotas and feature availability.' },
       { name: 'Spark Coach', description: 'Opt-in AI suggestions within monthly allowances.' },

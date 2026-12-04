@@ -12,6 +12,8 @@ export interface VerifiedAccessToken {
   subject: string;
   /** When the user last actively authenticated (OIDC `auth_time`), for re-auth checks. */
   authTime: Date | undefined;
+  /** Set only for Blinger's own session tokens, whose subject is the internal user ID. */
+  userId?: string;
 }
 
 export interface AccessTokenVerifier {

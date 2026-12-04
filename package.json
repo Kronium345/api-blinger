@@ -26,6 +26,7 @@
     "db:local": "tsx scripts/local-mongo.ts",
     "docker:mongo": "docker compose up -d mongo",
     "db:indexes": "node --env-file-if-exists=.env --import tsx scripts/db-indexes.ts",
+    "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed-fixtures.ts",
     "outbox:replay": "node --env-file-if-exists=.env --import tsx scripts/outbox-replay.ts"
   },
   "dependencies": {

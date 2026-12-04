@@ -12,7 +12,7 @@ import type { Clock } from '../../lib/clock.js';
 import { AppError, ErrorCode } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
 import { withTimeout } from '../../lib/with-timeout.js';
-import { capabilitiesFor, type Plan } from '../usage/plans.js';
+import { capabilitiesFor, planCatalog, type Plan } from '../usage/plans.js';
 import type { CurrentUser } from '../users/users.service.js';
 
 export type PremiumState =
@@ -189,6 +189,7 @@ export function createSubscriptionsService(deps: {
         stale: entitlement.stale,
         capabilities: capabilitiesFor(entitlement.plan),
         usageUrl: '/api/v1/usage/me',
+        catalog: planCatalog(),
       };
     },
   };

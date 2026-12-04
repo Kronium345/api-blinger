@@ -30,6 +30,22 @@ export function capabilitiesFor(plan: Plan) {
 
 export type Capabilities = ReturnType<typeof capabilitiesFor>;
 
+/**
+ * Both plans' limits and capabilities, in the same names as GET /usage/me, so the app can show what
+ * Plus adds without hard-coding numbers. Derived from PLAN_LIMITS: one source of truth.
+ */
+export function planCatalog() {
+  const entry = (plan: Plan) => ({
+    limits: {
+      likes: PLAN_LIMITS[plan].likes,
+      undo: PLAN_LIMITS[plan].undo,
+      sparkCoach: PLAN_LIMITS[plan].ai,
+    },
+    capabilities: capabilitiesFor(plan),
+  });
+  return { planVersion: PLAN_VERSION, free: entry('free'), plus: entry('plus') };
+}
+
 export interface UsageWindow {
   kind: 'daily' | 'monthly';
   period: string;

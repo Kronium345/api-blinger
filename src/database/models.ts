@@ -1,5 +1,9 @@
 import type { Connection } from 'mongoose';
 import { outboxSchema } from '../jobs/outbox.model.js';
+import { refreshSessionSchema } from '../modules/auth/refresh-session.model.js';
+import { decisionSchema, matchSchema } from '../modules/matching/matching.model.js';
+import { profileSchema } from '../modules/profiles/profile.model.js';
+import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
 import { subscriptionSchema } from '../modules/subscriptions/subscription.model.js';
 import { usageCounterSchema, usageOperationSchema } from '../modules/usage/usage.model.js';
 import { userSchema } from '../modules/users/user.model.js';
@@ -13,6 +17,12 @@ function register(connection: Connection) {
     Outbox: connection.model('Outbox', outboxSchema, 'outbox'),
     UsageCounter: connection.model('UsageCounter', usageCounterSchema, 'usage_counters'),
     UsageOperation: connection.model('UsageOperation', usageOperationSchema, 'usage_operations'),
+    RefreshSession: connection.model('RefreshSession', refreshSessionSchema, 'refresh_sessions'),
+    Profile: connection.model('Profile', profileSchema, 'profiles'),
+    Decision: connection.model('Decision', decisionSchema, 'decisions'),
+    Match: connection.model('Match', matchSchema, 'matches'),
+    Block: connection.model('Block', blockSchema, 'blocks'),
+    Report: connection.model('Report', reportSchema, 'reports'),
   };
 }
 

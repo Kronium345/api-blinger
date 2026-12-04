@@ -74,8 +74,12 @@ export const envSchema = z
     AUTH_ISSUER: optionalString,
     AUTH_AUDIENCE: optionalString,
     AUTH_JWKS_URL: optionalUrl,
+    // Blinger sessions (POST /auth/:provider). Both secrets >= 32 chars; unset = sign-in disabled in production.
     ACCESS_TOKEN_SECRET: optionalString,
     REFRESH_TOKEN_PEPPER: optionalString,
+    // Sign in with Apple / Google: accepted ID-token audiences (bundle IDs / OAuth client IDs).
+    APPLE_AUDIENCES: csv,
+    GOOGLE_CLIENT_IDS: csv,
 
     // Optional infrastructure
     REDIS_URL: optionalUrl,
@@ -128,6 +132,12 @@ export const envSchema = z
     }
     if (env.ACCESS_TOKEN_SECRET !== undefined && env.ACCESS_TOKEN_SECRET.length < 32) {
       issue('ACCESS_TOKEN_SECRET', 'must be at least 32 characters');
+    }
+    if (env.REFRESH_TOKEN_PEPPER !== undefined && env.REFRESH_TOKEN_PEPPER.length < 32) {
+      issue('REFRESH_TOKEN_PEPPER', 'must be at least 32 characters');
+    }
+    if (Boolean(env.ACCESS_TOKEN_SECRET) !== Boolean(env.REFRESH_TOKEN_PEPPER)) {
+      issue('REFRESH_TOKEN_PEPPER', 'ACCESS_TOKEN_SECRET and REFRESH_TOKEN_PEPPER must be set together');
     }
 
     if (env.NODE_ENV === 'production') {
