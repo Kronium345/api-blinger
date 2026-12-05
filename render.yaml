@@ -46,13 +46,11 @@ services:
       # real member can sign up (docs/release-urls.md › Launch checklist).
       - key: DEPLOY_ENV
         value: staging
-      # Email sign-in codes through Resend (nodemailer SMTP). MAIL_FROM must use a domain verified in
-      # Resend; until then only your own Resend account address receives mail. Unset: email sign-in is off.
-      - key: MAIL_TRANSPORT
-        value: smtp
-      - key: MAIL_FROM
+      # Email sign-in codes through Gmail (nodemailer), as in api-oq-agile-athletes: the Gmail address
+      # and a Google app password. Both unset: email sign-in is off (Apple and Google still work).
+      - key: EMAIL_USER
         sync: false
-      - key: RESEND_API_KEY
+      - key: EMAIL_APP_PASSWORD
         sync: false
       # App Review account: this address also accepts this fixed 6-digit code. Rotate after each review.
       - key: REVIEW_EMAIL

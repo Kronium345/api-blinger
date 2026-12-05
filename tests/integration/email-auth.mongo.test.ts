@@ -161,7 +161,7 @@ describe('email sign-in', () => {
       .expect(202);
   });
 
-  it('is off without a mailer (production without Resend)', async () => {
+  it('is off without a mailer (production without Gmail settings)', async () => {
     const config = testConfig({ MONGODB_URI: uri });
     const clock = fixedClock('2026-01-15T12:00:00.000Z');
     const { logger } = captureLogger();

@@ -53,7 +53,9 @@ export interface AppConfig {
   storage: { configured: boolean; bucket: string | undefined };
   mail: {
     /** none = email sign-in is off (503). */
-    transport: 'smtp' | 'log' | 'none';
+    transport: 'gmail' | 'log' | 'none';
+    /** The Gmail account codes are sent from. */
+    user: string | undefined;
     from: string;
     reviewEmail: string | undefined;
   };
@@ -74,7 +76,7 @@ export interface AppConfig {
     | 'ACCESS_TOKEN_SECRET'
     | 'REFRESH_TOKEN_PEPPER'
     | 'EXPO_ACCESS_TOKEN'
-    | 'RESEND_API_KEY'
+    | 'EMAIL_APP_PASSWORD'
     | 'REVIEW_CODE'
   >;
 }
@@ -132,8 +134,12 @@ export function buildConfig(env: Env): AppConfig {
     ai: { enabled: env.AI_ENABLED, model: env.OPENAI_MODEL, monthlyBudget: env.AI_MONTHLY_BUDGET },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
     mail: {
-      transport: env.MAIL_TRANSPORT ?? (isProduction ? 'none' : 'log'),
-      from: env.MAIL_FROM ?? 'Blinger <onboarding@resend.dev>',
+      // Like api-oq-agile-athletes: setting EMAIL_USER and EMAIL_APP_PASSWORD is enough to use Gmail.
+      transport: env.MAIL_TRANSPORT ?? (env.EMAIL_USER ? 'gmail' : isProduction ? 'none' : 'log'),
+      user: env.EMAIL_USER,
+      // Gmail sends from the account itself; MAIL_FROM only changes the display name (or a verified alias).
+      from:
+        env.MAIL_FROM ?? (env.EMAIL_USER ? `Blinger <${env.EMAIL_USER}>` : 'Blinger <no-reply@localhost>'),
       reviewEmail: env.REVIEW_EMAIL,
     },
     photos: {
@@ -150,7 +156,7 @@ export function buildConfig(env: Env): AppConfig {
       ACCESS_TOKEN_SECRET: accessSecret,
       REFRESH_TOKEN_PEPPER: refreshPepper,
       EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
-      RESEND_API_KEY: env.RESEND_API_KEY,
+      EMAIL_APP_PASSWORD: env.EMAIL_APP_PASSWORD,
       REVIEW_CODE: env.REVIEW_CODE,
     },
   };

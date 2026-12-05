@@ -45,8 +45,16 @@ describe('email sign-in helpers', () => {
       }),
     ).toThrow(/MAIL_TRANSPORT/);
     expect(() => loadConfig({ ...base, REVIEW_EMAIL: 'review@example.com' })).toThrow(/REVIEW_CODE/);
-    expect(() => loadConfig({ ...base, MAIL_TRANSPORT: 'smtp' })).toThrow(/RESEND_API_KEY/);
+    expect(() => loadConfig({ ...base, MAIL_TRANSPORT: 'gmail' })).toThrow(/EMAIL_USER/);
+    expect(() => loadConfig({ ...base, EMAIL_USER: 'blinger@example.com' })).toThrow(/EMAIL_APP_PASSWORD/);
     expect(loadConfig(base).mail.transport).toBe('log');
+    // As in api-oq-agile-athletes: the two Gmail settings are enough.
+    const gmail = loadConfig({
+      ...base,
+      EMAIL_USER: 'blinger@example.com',
+      EMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+    });
+    expect(gmail.mail).toMatchObject({ transport: 'gmail', from: 'Blinger <blinger@example.com>' });
   });
 });
 

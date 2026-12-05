@@ -14,15 +14,19 @@ export interface Mailer {
 }
 
 /**
- * Resend over SMTP through nodemailer (smtp.resend.com:465, TLS, user `resend`, password the API key).
- * Keeping SMTP rather than Resend's SDK means another provider is a config change.
+ * Gmail through nodemailer, the same setup as api-oq-agile-athletes: `service: 'gmail'` with the
+ * account address and a Google app password (needs 2-Step Verification on that account).
  */
-export function createSmtpMailer(options: { from: string; apiKey: string; logger: Logger }): Mailer {
+export function createGmailMailer(options: {
+  from: string;
+  user: string;
+  appPassword: string;
+  logger: Logger;
+}): Mailer {
   const transport = createTransport({
-    host: 'smtp.resend.com',
-    port: 465,
-    secure: true,
-    auth: { user: 'resend', pass: options.apiKey },
+    service: 'gmail',
+    // Google shows app passwords in groups of four ("abcd efgh ijkl mnop"); the spaces aren't part of it.
+    auth: { user: options.user, pass: options.appPassword.replace(/\s+/g, '') },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 15_000,

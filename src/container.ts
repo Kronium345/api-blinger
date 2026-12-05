@@ -24,7 +24,7 @@ import {
   disabledAccessTokenVerifier,
   type AccessTokenVerifier,
 } from './modules/auth/access-token.js';
-import { createLogMailer, createSmtpMailer, type Mailer } from './lib/mailer/mailer.js';
+import { createLogMailer, createGmailMailer, type Mailer } from './lib/mailer/mailer.js';
 import { createAuthService, type AuthService } from './modules/auth/auth.service.js';
 import { createMockIdentityProvider } from './modules/auth/identity-provider.mock.js';
 import {
@@ -179,10 +179,15 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
   };
 }
 
-/** Resend over SMTP, the development log, or null (email sign-in off). */
+/** Gmail through nodemailer, the development log, or null (email sign-in off). */
 export function mailerFor(config: AppConfig, logger: Logger): Mailer | null {
-  if (config.mail.transport === 'smtp' && config.secrets.RESEND_API_KEY) {
-    return createSmtpMailer({ from: config.mail.from, apiKey: config.secrets.RESEND_API_KEY, logger });
+  if (config.mail.transport === 'gmail' && config.mail.user && config.secrets.EMAIL_APP_PASSWORD) {
+    return createGmailMailer({
+      from: config.mail.from,
+      user: config.mail.user,
+      appPassword: config.secrets.EMAIL_APP_PASSWORD,
+      logger,
+    });
   }
   if (config.mail.transport === 'log' && !config.isProduction) return createLogMailer(logger);
   return null;
