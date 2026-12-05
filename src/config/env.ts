@@ -95,6 +95,9 @@ export const envSchema = z
     PHOTO_URL_SECRET: optionalString,
     // New uploads start visible (owner's decision, 2026-12-04) or pending review once moderation exists.
     PHOTO_DEFAULT_STATUS: z.enum(['visible', 'pending']).default('visible'),
+    // Main photo face check (YuNet). `off` only for machines that can't load the model: every photo is
+    // then `unchecked` and any photo can be the main one.
+    FACE_CHECK: z.enum(['on', 'off']).default('on'),
 
     // RevenueCat (server-side only)
     REVENUECAT_SECRET_API_KEY: optionalString,

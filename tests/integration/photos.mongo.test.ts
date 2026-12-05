@@ -8,6 +8,7 @@ import { createDatabase, type Database } from '../../src/database/mongo.js';
 import { createModels, syncIndexes } from '../../src/database/models.js';
 import { createMockRevenueCatProvider } from '../../src/integrations/revenuecat/revenuecat.mock.js';
 import { fixedClock } from '../../src/lib/clock.js';
+import type { FaceCheck, FaceCounter } from '../../src/modules/photos/face-counter.js';
 import { captureLogger, testConfig } from '../helpers/test-app.js';
 
 /**
@@ -44,13 +45,42 @@ beforeEach(async () => {
   for (const collection of await database.connection.db!.collections()) await collection.deleteMany({});
 });
 
+/**
+ * A scripted face counter (the real model is tested in unit tests): answers `solo` unless results are
+ * queued; `'fail'` makes that call throw, as a model error would.
+ */
+function scriptedFaces() {
+  const queue: (FaceCheck | 'fail')[] = [];
+  let calls = 0;
+  const counter: FaceCounter = {
+    count() {
+      calls += 1;
+      const next = queue.shift() ?? 'solo';
+      return next === 'fail' ? Promise.reject(new Error('model unavailable')) : Promise.resolve(next);
+    },
+  };
+  return {
+    counter,
+    next: (...results: (FaceCheck | 'fail')[]) => queue.push(...results),
+    calls: () => calls,
+  };
+}
+
 function makeApp() {
   const clock = fixedClock('2026-01-15T12:00:00.000Z');
   const config = testConfig({ MONGODB_URI: uri });
   const { logger, lines } = captureLogger();
   const revenueCat = createMockRevenueCatProvider('sandbox', clock);
   const providers = { ...createProviders(config, clock), revenueCat };
-  const services = createServices({ config, connection: database.connection, providers, clock, logger });
+  const faces = scriptedFaces();
+  const services = createServices({
+    config,
+    connection: database.connection,
+    providers,
+    clock,
+    logger,
+    faceCounter: faces.counter,
+  });
   const app = createApp({
     config,
     logger,
@@ -60,7 +90,7 @@ function makeApp() {
     services,
     runtime: { shuttingDown: false },
   });
-  return { app, clock, services, logLines: lines };
+  return { app, clock, services, faces, logLines: lines };
 }
 type Ctx = ReturnType<typeof makeApp>;
 type App = Ctx['app'];
@@ -288,5 +318,146 @@ describe('profile photos', () => {
       .expect(200);
     const s = res.body.data as Session;
     expect((await upload(ctx.app, s).expect(409)).body.error.code).toBe('PROFILE_REQUIRED');
+  });
+});
+
+describe('main photo face check', () => {
+  type Mine = Ref & { faceCheck: string };
+  const mine = async (app: App, s: Session) =>
+    (await request(app).get('/api/v1/profiles/me/photos').set(bearer(s)).expect(200)).body.data
+      .items as Mine[];
+  const reorder = (app: App, s: Session, photoIds: string[]) =>
+    request(app).put('/api/v1/profiles/me/photos/order').set(bearer(s)).send({ photoIds });
+  const remove = (app: App, s: Session, id: string) =>
+    request(app).delete(`/api/v1/profiles/me/photos/${id}`).set(bearer(s));
+  const id = (res: request.Response) => res.body.data.id as string;
+
+  it('refuses a first photo without exactly one clear face, and stores nothing', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    ctx.faces.next('none', 'multiple');
+    const none = await upload(ctx.app, ada.session).expect(422);
+    expect(none.body.error).toMatchObject({ code: 'MAIN_PHOTO_FACE', details: { found: 'none' } });
+    const multiple = await upload(ctx.app, ada.session).expect(422);
+    expect(multiple.body.error.details).toEqual({ found: 'multiple' });
+    expect(await mine(ctx.app, ada.session)).toEqual([]);
+    expect(await database.connection.db!.collection('photos.files').countDocuments()).toBe(0);
+
+    const solo = await upload(ctx.app, ada.session).expect(201);
+    expect(solo.body.data.faceCheck).toBe('solo');
+  });
+
+  it('accepts anything as photos 2–6, but never moves it into slot 1', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    const main = id(await upload(ctx.app, ada.session).expect(201));
+    ctx.faces.next('multiple', 'none');
+    const group = await upload(ctx.app, ada.session).expect(201);
+    expect(group.body.data.faceCheck).toBe('multiple');
+    const scenery = id(await upload(ctx.app, ada.session).expect(201));
+
+    const refused = await reorder(ctx.app, ada.session, [id(group), main, scenery]).expect(422);
+    expect(refused.body.error).toMatchObject({ code: 'MAIN_PHOTO_FACE', details: { found: 'multiple' } });
+    expect((await mine(ctx.app, ada.session)).map((p) => p.id)).toEqual([main, id(group), scenery]);
+    // Moving photos around behind a solo main photo is fine.
+    await reorder(ctx.app, ada.session, [main, scenery, id(group)]).expect(200);
+  });
+
+  it('deleting the main photo promotes the first solo photo; with none, others see no photos', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    const bo = await member(ctx, 'bo');
+    const main = id(await upload(ctx.app, ada.session).expect(201));
+    ctx.faces.next('multiple', 'solo', 'none');
+    const group = id(await upload(ctx.app, ada.session).expect(201));
+    const second = id(await upload(ctx.app, ada.session).expect(201));
+    const scenery = id(await upload(ctx.app, ada.session).expect(201));
+
+    await remove(ctx.app, ada.session, main).expect(204);
+    expect((await mine(ctx.app, ada.session)).map((p) => p.id)).toEqual([second, group, scenery]);
+    expect((await discover(ctx.app, bo.session))[0]!.photos.map((p) => p.id)).toEqual([
+      second,
+      group,
+      scenery,
+    ]);
+
+    await remove(ctx.app, ada.session, second).expect(204);
+    // No solo photo left: the order stays, the owner sees everything, others see the art.
+    expect((await mine(ctx.app, ada.session)).map((p) => p.id)).toEqual([group, scenery]);
+    expect((await discover(ctx.app, bo.session))[0]!.photos).toEqual([]);
+
+    // Adding a solo photo and moving it first brings the photos back.
+    const fresh = id(await upload(ctx.app, ada.session).expect(201));
+    await reorder(ctx.app, ada.session, [fresh, group, scenery]).expect(200);
+    expect((await discover(ctx.app, bo.session))[0]!.photos.map((p) => p.id)).toEqual([
+      fresh,
+      group,
+      scenery,
+    ]);
+  });
+
+  it('an operator takedown of the main photo promotes the next solo photo', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    const main = id(await upload(ctx.app, ada.session).expect(201));
+    ctx.faces.next('none', 'solo');
+    const scenery = id(await upload(ctx.app, ada.session).expect(201));
+    const second = id(await upload(ctx.app, ada.session).expect(201));
+    await ctx.services.photos.hide(main);
+    expect((await mine(ctx.app, ada.session)).map((p) => p.id)).toEqual([second, scenery]);
+  });
+
+  it('when the check fails: refuses a main photo (503), stores later photos as unchecked', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    ctx.faces.next('fail');
+    const first = await upload(ctx.app, ada.session).expect(503);
+    expect(first.body.error.code).toBe('FACE_CHECK_UNAVAILABLE');
+    expect(await mine(ctx.app, ada.session)).toEqual([]);
+
+    const main = id(await upload(ctx.app, ada.session).expect(201));
+    ctx.faces.next('fail');
+    const later = await upload(ctx.app, ada.session).expect(201);
+    expect(later.body.data.faceCheck).toBe('unchecked');
+    expect(ctx.logLines.join('\n')).toMatch(/Face check failed/);
+
+    // Moving the unchecked photo first runs the check then: a failure refuses, a result is saved.
+    ctx.faces.next('fail');
+    expect((await reorder(ctx.app, ada.session, [id(later), main]).expect(503)).body.error.code).toBe(
+      'FACE_CHECK_UNAVAILABLE',
+    );
+    ctx.faces.next('multiple');
+    await reorder(ctx.app, ada.session, [id(later), main]).expect(422);
+    expect((await mine(ctx.app, ada.session)).find((p) => p.id === id(later))!.faceCheck).toBe('multiple');
+  });
+
+  it('backfills unchecked photos and fixes a main photo that turns out not to be solo', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    const bo = await member(ctx, 'bo');
+    const a = id(await upload(ctx.app, ada.session).expect(201));
+    const b = id(await upload(ctx.app, ada.session).expect(201));
+    // As if uploaded before the check existed.
+    await ctx.services.models.Photo.updateMany({}, { $set: { faceCheck: 'unchecked' } });
+    expect((await discover(ctx.app, bo.session))[0]!.photos).toHaveLength(2); // shown as before
+
+    ctx.faces.next('multiple', 'solo');
+    expect(await ctx.services.photos.checkUnchecked()).toEqual({ checked: 2, failed: 0 });
+    expect((await mine(ctx.app, ada.session)).map((p) => [p.id, p.faceCheck])).toEqual([
+      [b, 'solo'],
+      [a, 'multiple'],
+    ]);
+    const callsBefore = ctx.faces.calls();
+    expect(await ctx.services.photos.checkUnchecked()).toEqual({ checked: 0, failed: 0 });
+    expect(ctx.faces.calls()).toBe(callsBefore); // safe to run again
+  });
+
+  it('never shows faceCheck to other members', async () => {
+    const ctx = makeApp();
+    const ada = await member(ctx, 'ada');
+    const bo = await member(ctx, 'bo');
+    await upload(ctx.app, ada.session).expect(201);
+    const res = await request(ctx.app).get('/api/v1/discovery').set(bearer(bo.session)).expect(200);
+    expect(JSON.stringify(res.body)).not.toMatch(/faceCheck/);
   });
 });

@@ -4,6 +4,9 @@ import { Schema } from 'mongoose';
 export const PHOTO_LIMIT = 6;
 export const PHOTO_STATUSES = ['visible', 'pending', 'hidden'] as const;
 export type PhotoStatus = (typeof PHOTO_STATUSES)[number];
+/** Main photo face check result (plan 12). Owner-only; never used for anything but the slot-1 rule. */
+export const FACE_CHECKS = ['solo', 'none', 'multiple', 'unchecked'] as const;
+export type FaceCheckResult = (typeof FACE_CHECKS)[number];
 
 /**
  * A member's profile photo. The image bytes live in GridFS (bucket `photos`): a re-encoded full size
@@ -22,6 +25,8 @@ export const photoSchema = new Schema(
     height: { type: Number, required: true },
     bytes: { type: Number, required: true },
     status: { type: String, enum: PHOTO_STATUSES, required: true },
+    /** Faces counted at upload (YuNet): photo 1 must be `solo`. Only the verdict is kept. */
+    faceCheck: { type: String, enum: FACE_CHECKS, required: true, default: 'unchecked' },
     retainedForReport: { type: Boolean, required: true, default: false },
     /** The upload's Idempotency-Key, so a retried upload is stored once. */
     uploadKey: { type: String },

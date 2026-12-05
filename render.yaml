@@ -60,6 +60,9 @@ services:
       # Signs profile photo URLs (1-hour expiry). Changing it only makes old image URLs stop working.
       - key: PHOTO_URL_SECRET
         generateValue: true
+      # Main photo must show exactly one clear face (YuNet model in models/, runs in this service).
+      - key: FACE_CHECK
+        value: 'on'
       # Accepted ID-token audiences: the iOS bundle ID for Apple; the Google OAuth web client ID(s).
       - key: APPLE_AUDIENCES
         value: com.kronium.blinger

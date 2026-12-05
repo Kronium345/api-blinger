@@ -1359,6 +1359,16 @@
             ],
             "description": "pending: only you can see it (for when review exists)."
           },
+          "faceCheck": {
+            "type": "string",
+            "enum": [
+              "solo",
+              "none",
+              "multiple",
+              "unchecked"
+            ],
+            "description": "Faces counted at upload, for the main photo rule only (never shown to others or used for anything else). solo (or unchecked, from before the check) can be photo 1; none and multiple can only be photos 2–6."
+          },
           "width": {
             "type": "integer"
           },
@@ -1372,6 +1382,7 @@
           "thumbUrl",
           "alt",
           "status",
+          "faceCheck",
           "width",
           "height"
         ]
@@ -4496,7 +4507,7 @@
           "Photos"
         ],
         "summary": "Add a photo",
-        "description": "multipart/form-data with one file in the `photo` field (JPEG, PNG, WebP or HEIC, up to 10 MB, at least 400 px on each side). The server re-encodes it as JPEG and removes all metadata, including location. Up to 6 photos; 20 uploads an hour. A retry with the same Idempotency-Key returns the stored photo.",
+        "description": "multipart/form-data with one file in the `photo` field (JPEG, PNG, WebP or HEIC, up to 10 MB, at least 400 px on each side). The server re-encodes it as JPEG and removes all metadata, including location. Up to 6 photos; 20 uploads an hour. A retry with the same Idempotency-Key returns the stored photo. Your first photo (the main photo) must show exactly one clear face; the server counts faces automatically and keeps only the result. Photos 2–6 can show anything.",
         "security": [
           {
             "bearerAuth": []
@@ -4616,6 +4627,16 @@
               }
             }
           },
+          "422": {
+            "description": "MAIN_PHOTO_FACE: this would be your main photo and it does not show exactly one clear face. details.found is none or multiple. Nothing is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limited. See Retry-After.",
             "content": {
@@ -4627,7 +4648,7 @@
             }
           },
           "503": {
-            "description": "FEATURE_DISABLED: photos are not configured on this server.",
+            "description": "FEATURE_DISABLED: photos are not configured on this server. FACE_CHECK_UNAVAILABLE: the face check could not run for a main photo; try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4645,7 +4666,7 @@
           "Photos"
         ],
         "summary": "Reorder your photos",
-        "description": "Send every photo id once, in the new order. The first is shown on your card.",
+        "description": "Send every photo id once, in the new order. The first is shown on your card and must show exactly one clear face (a photo from before the check is checked now).",
         "security": [
           {
             "bearerAuth": []
@@ -4735,8 +4756,28 @@
               }
             }
           },
+          "422": {
+            "description": "MAIN_PHOTO_FACE: the new first photo does not show exactly one clear face.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FACE_CHECK_UNAVAILABLE: the new first photo could not be checked; try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4754,7 +4795,7 @@
           "Photos"
         ],
         "summary": "Delete a photo",
-        "description": "Deleted straight away, unless it is evidence in a report (then hidden and kept for the safety retention period).",
+        "description": "Deleted straight away, unless it is evidence in a report (then hidden and kept for the safety retention period). If it was your main photo, your first photo showing just one face becomes the main one; if none does, other members see no photos until you add or move one.",
         "security": [
           {
             "bearerAuth": []

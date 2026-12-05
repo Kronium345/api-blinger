@@ -7,7 +7,8 @@ import type { Logger } from '../../lib/logger.js';
 import type { ProfilesService } from '../profiles/profiles.service.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { processImage } from './image-pipeline.js';
-import { PHOTO_LIMIT, type PhotoStatus } from './photo.model.js';
+import type { FaceCounter } from './face-counter.js';
+import { PHOTO_LIMIT, type FaceCheckResult, type PhotoStatus } from './photo.model.js';
 import type { PhotoStorage } from './photo-storage.js';
 import { expiryFor, signPhotoPath, verifyPhotoSignature, type PhotoSize } from './photo-url.js';
 
@@ -21,6 +22,8 @@ export interface PhotoRef {
 /** The owner's own view, including photos not (yet) shown to others. */
 export interface MyPhoto extends PhotoRef {
   status: PhotoStatus;
+  /** Whether it can be the main photo: `solo` (or `unchecked`, from before the check) can. */
+  faceCheck: FaceCheckResult;
   width: number;
   height: number;
 }
@@ -34,6 +37,7 @@ interface PhotoLean {
   width: number;
   height: number;
   status: PhotoStatus;
+  faceCheck: FaceCheckResult;
   retainedForReport: boolean;
   createdAt: Date;
 }
@@ -43,10 +47,35 @@ const byPosition = (a: PhotoLean, b: PhotoLean) =>
   a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime();
 const disabled = () => AppError.featureDisabled('Photos are not available right now.');
 const notFound = () => AppError.notFound('This photo was not found.');
+/** Can be photo 1: one clear face, or not checked yet (photos from before the check). */
+const canBeMain = (p: Pick<PhotoLean, 'faceCheck'>) => p.faceCheck === 'solo' || p.faceCheck === 'unchecked';
+const mainPhotoRefused = (found: 'none' | 'multiple') =>
+  new AppError(
+    422,
+    ErrorCode.MAIN_PHOTO_FACE,
+    found === 'none'
+      ? 'We couldn’t find a clear face. Your main photo needs to show just you, face visible.'
+      : 'Your main photo needs to show just you. You can add this one as another photo once you have a main photo.',
+    { details: { found } },
+  );
+const faceCheckUnavailable = () =>
+  new AppError(
+    503,
+    ErrorCode.FACE_CHECK_UNAVAILABLE,
+    'We couldn’t check this photo just now. Try again in a moment.',
+  );
+
+async function readAll(stream: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream)
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks);
+}
 
 /**
  * Profile photos: upload (re-encoded, metadata removed), reorder, delete, signed serving. Photos are
- * never used for matching, ranking, AI or inference about anyone; logs carry ids and sizes only.
+ * never used for matching, ranking, AI or inference about anyone; logs carry ids and sizes only. The one
+ * automated check is the main photo face count (plan 12): photo 1 must show exactly one clear face.
  */
 export function createPhotosService(deps: {
   models: Models;
@@ -55,8 +84,54 @@ export function createPhotosService(deps: {
   clock: Clock;
   logger: Logger;
   config: { urlSecret: string | undefined; defaultStatus: 'visible' | 'pending'; urlTtlSeconds: number };
+  /** null when FACE_CHECK=off: every photo is `unchecked` and any photo can be the main one. */
+  faceCounter: FaceCounter | null;
 }) {
-  const { models, storage, profiles, clock, logger, config } = deps;
+  const { models, storage, profiles, clock, logger, config, faceCounter } = deps;
+
+  /** Counts faces; `failed` when the counter is on but couldn't run (never logs anything about the photo). */
+  async function checkFaces(jpeg: Buffer): Promise<{ result: FaceCheckResult; failed: boolean }> {
+    if (!faceCounter) return { result: 'unchecked', failed: false };
+    try {
+      return { result: await faceCounter.count(jpeg), failed: false };
+    } catch (error) {
+      logger.error({ err: error }, 'Face check failed');
+      return { result: 'unchecked', failed: true };
+    }
+  }
+
+  /** Photo 1 must pass: refuse anything that isn't one clear face. */
+  function requireMain(check: { result: FaceCheckResult; failed: boolean }) {
+    if (check.failed) throw faceCheckUnavailable();
+    if (check.result === 'none' || check.result === 'multiple') throw mainPhotoRefused(check.result);
+  }
+
+  /** Re-checks a stored photo (from before the check, or after a failure) and saves the result. */
+  async function recheck(p: PhotoLean): Promise<{ result: FaceCheckResult; failed: boolean }> {
+    if (p.faceCheck !== 'unchecked' || !faceCounter) return { result: p.faceCheck, failed: false };
+    const check = await checkFaces(await readAll(storage.stream(p.fullFileId)));
+    if (!check.failed) await models.Photo.updateOne({ _id: p._id }, { $set: { faceCheck: check.result } });
+    return check;
+  }
+
+  /**
+   * After photo 1 is deleted or taken down (or found not to be solo): the first photo that can be the
+   * main one moves to slot 1 and the rest keep their order. If none can, the order stays and other
+   * members see no photos until the member adds or moves one (see `decorate`).
+   */
+  async function promoteMain(ownerId: string) {
+    const rows = await ownPhotos(ownerId);
+    const first = rows[0];
+    if (!first || canBeMain(first)) return;
+    const next = rows.find((p) => p.faceCheck === 'solo');
+    if (!next) return;
+    const order = [next, ...rows.filter((p) => p._id !== next._id)];
+    await Promise.all(
+      order.flatMap((p, position) =>
+        p.position === position ? [] : [models.Photo.updateOne({ _id: p._id }, { $set: { position } })],
+      ),
+    );
+  }
   const secret = () => {
     if (!config.urlSecret) throw disabled();
     return config.urlSecret;
@@ -103,6 +178,7 @@ export function createPhotosService(deps: {
     return rows.map((p, i) => ({
       ...ref(p, i, name ?? 'you', user.id),
       status: p.status,
+      faceCheck: p.faceCheck,
       width: p.width,
       height: p.height,
     }));
@@ -137,6 +213,9 @@ export function createPhotosService(deps: {
         throw new AppError(409, ErrorCode.PHOTO_LIMIT, `You can have up to ${PHOTO_LIMIT} photos.`);
 
       const image = await processImage(file.buffer);
+      // Photo 1 must show exactly one clear face; slots 2–6 take anything. A refused photo isn't stored.
+      const faces = await checkFaces(image.full);
+      if (count === 0) requireMain(faces);
       const fullFileId = await storage.put(`${user.id}-full.jpg`, image.full);
       let thumbFileId: mongo.ObjectId | undefined;
       try {
@@ -151,6 +230,7 @@ export function createPhotosService(deps: {
             height: image.height,
             bytes: image.full.length + image.thumb.length,
             status: config.defaultStatus,
+            faceCheck: faces.result,
             uploadKey,
           },
         ]);
@@ -188,6 +268,11 @@ export function createPhotosService(deps: {
           details: { field: 'photoIds' },
         });
       }
+      // A new photo 1 must show exactly one clear face (photos from before the check are checked now).
+      const newMain = rows.find((p) => p._id === photoIds[0]);
+      if (newMain && newMain._id !== rows[0]?._id) {
+        requireMain(await recheck(newMain));
+      }
       await Promise.all(
         photoIds.map((id, position) =>
           models.Photo.updateOne({ _id: id, ownerId: user.id }, { $set: { position } }),
@@ -202,6 +287,7 @@ export function createPhotosService(deps: {
       if (!photo) throw notFound();
       await discard(photo);
       await renumber(user.id);
+      await promoteMain(user.id);
     },
 
     /**
@@ -220,10 +306,12 @@ export function createPhotosService(deps: {
       }).lean<PhotoLean[]>();
       const byOwner = new Map<string, PhotoLean[]>();
       for (const p of rows) byOwner.set(p.ownerId, [...(byOwner.get(p.ownerId) ?? []), p]);
-      return views.map((v) => ({
-        ...v,
-        photos: (byOwner.get(v.id) ?? []).sort(byPosition).map((p, i) => ref(p, i, v.displayName, viewerId)),
-      }));
+      return views.map((v) => {
+        const photos = (byOwner.get(v.id) ?? []).sort(byPosition);
+        // No main photo of just them: others see the abstract art until they add or move one.
+        const shown = photos[0] && canBeMain(photos[0]) ? photos : [];
+        return { ...v, photos: shown.map((p, i) => ref(p, i, v.displayName, viewerId)) };
+      });
     },
 
     /**
@@ -279,9 +367,39 @@ export function createPhotosService(deps: {
 
     /** Manual take-down (`npm run photos:hide`), until moderation tools exist. */
     async hide(photoId: string) {
-      const result = await models.Photo.updateOne({ _id: photoId }, { $set: { status: 'hidden' } });
-      if (result.matchedCount === 0) throw notFound();
+      const photo = await models.Photo.findOneAndUpdate({ _id: photoId }, { $set: { status: 'hidden' } })
+        .select('ownerId')
+        .lean<{ ownerId: string }>();
+      if (!photo) throw notFound();
       logger.info({ photoId }, 'Photo hidden by an operator');
+      await renumber(photo.ownerId);
+      await promoteMain(photo.ownerId);
+    },
+
+    /**
+     * `npm run photos:check-faces`: checks every photo still `unchecked`, one at a time, then applies
+     * the main photo rule to each member whose photos changed. Safe to run again.
+     */
+    async checkUnchecked(): Promise<{ checked: number; failed: number }> {
+      if (!faceCounter) return { checked: 0, failed: 0 };
+      const rows = await models.Photo.find({
+        faceCheck: 'unchecked',
+        status: trusted({ $ne: 'hidden' }),
+        ...live,
+      }).lean<PhotoLean[]>();
+      const owners = new Set<string>();
+      let failed = 0;
+      for (const p of rows) {
+        const check = await recheck(p);
+        if (check.failed) failed += 1;
+        else owners.add(p.ownerId);
+      }
+      for (const ownerId of owners) {
+        // A first photo now known not to be solo is treated like a deleted main photo.
+        const first = (await ownPhotos(ownerId))[0];
+        if (first && !canBeMain(first)) await promoteMain(ownerId);
+      }
+      return { checked: rows.length - failed, failed };
     },
   };
 }

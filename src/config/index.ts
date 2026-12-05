@@ -66,6 +66,8 @@ export interface AppConfig {
     urlSecret: string | undefined;
     defaultStatus: 'visible' | 'pending';
     urlTtlSeconds: number;
+    /** Main photo face check: on/off, and the thresholds (tuned with `npm run faces:eval`). */
+    faceCheck: { enabled: boolean; minScore: number; minArea: number };
   };
   /** The raw validated env, for adapters that need a secret. Never log this object. */
   secrets: Pick<
@@ -149,6 +151,7 @@ export function buildConfig(env: Env): AppConfig {
       urlSecret: env.PHOTO_URL_SECRET ?? ephemeral(),
       defaultStatus: env.PHOTO_DEFAULT_STATUS,
       urlTtlSeconds: 60 * 60,
+      faceCheck: { enabled: env.FACE_CHECK === 'on', minScore: 0.8, minArea: 0.03 },
     },
     secrets: {
       REVENUECAT_SECRET_API_KEY: env.REVENUECAT_SECRET_API_KEY,

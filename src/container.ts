@@ -40,6 +40,7 @@ import {
 import { createConsentService, type ConsentService } from './modules/consent/consent.service.js';
 import { createMatchesService, type MatchesService } from './modules/matches/matches.service.js';
 import { createGridFsPhotoStorage } from './modules/photos/photo-storage.js';
+import { createYuNetFaceCounter, type FaceCounter } from './modules/photos/face-counter.js';
 import { createPhotosService, type PhotosService } from './modules/photos/photos.service.js';
 import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
 import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
@@ -201,6 +202,8 @@ export function createServices(deps: {
   logger: Logger;
   /** Tests pass an in-memory mailer. */
   mailer?: Mailer | null;
+  /** Tests pass a scripted face counter; otherwise YuNet when FACE_CHECK=on. */
+  faceCounter?: FaceCounter | null;
 }): Services {
   const { config, providers, clock, logger } = deps;
   const models = createModels(deps.connection);
@@ -235,6 +238,16 @@ export function createServices(deps: {
     clock,
     logger,
     config: config.photos,
+    faceCounter:
+      deps.faceCounter !== undefined
+        ? deps.faceCounter
+        : config.photos.faceCheck.enabled
+          ? createYuNetFaceCounter({
+              minScore: config.photos.faceCheck.minScore,
+              minArea: config.photos.faceCheck.minArea,
+              logger,
+            })
+          : null,
   });
   const matching = createMatchingService({ models, profiles, subscriptions, usage, logger, clock, photos });
   const matches = createMatchesService({ models, profiles, clock, photos });
