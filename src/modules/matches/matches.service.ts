@@ -10,6 +10,7 @@ import {
   type ProfilesService,
 } from '../profiles/profiles.service.js';
 import { isAcceptableChatText, isAcceptableText } from '../profiles/text-guards.js';
+import type { PhotosService } from '../photos/photos.service.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { ICEBREAKER_ANSWER_MAX, ICEBREAKER_BY_ID, promptIdFor } from './icebreaker-prompts.js';
 import { MESSAGE_MAX } from './message.model.js';
@@ -136,8 +137,13 @@ const preview = (body: string) => {
  * The matches list, one match, Break the Ice and unmatch. The actor always comes from the verified
  * session; a match the actor isn't in, an ended match and a blocked pair all look the same: 404.
  */
-export function createMatchesService(deps: { models: Models; profiles: ProfilesService; clock: Clock }) {
-  const { models, profiles, clock } = deps;
+export function createMatchesService(deps: {
+  models: Models;
+  profiles: ProfilesService;
+  clock: Clock;
+  photos: PhotosService;
+}) {
+  const { models, profiles, clock, photos } = deps;
 
   async function isBlockedEitherWay(a: string, b: string) {
     return (
@@ -199,7 +205,7 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
     return {
       matchId: match._id,
       matchedAt: match.createdAt.toISOString(),
-      profile: profiles.view(profile),
+      profile: (await photos.decorate([profiles.view(profile)], user.id))[0] ?? profiles.view(profile),
       icebreaker: icebreakerFor(await promptOf(match), user.id, otherId, rows),
     };
   }
@@ -285,7 +291,14 @@ export function createMatchesService(deps: { models: Models; profiles: ProfilesS
         }
         if (last) position = { at: activityOf(last), id: last._id };
       }
-      return { items, nextCursor: more && last ? encodeCursor(last) : null };
+      const views = await photos.decorate(
+        items.map((i) => i.profile),
+        user.id,
+      );
+      return {
+        items: items.map((i, index) => ({ ...i, profile: views[index] ?? i.profile })),
+        nextCursor: more && last ? encodeCursor(last) : null,
+      };
     },
 
     /** GET /matches/:matchId */

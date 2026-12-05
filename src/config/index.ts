@@ -47,6 +47,12 @@ export interface AppConfig {
   };
   ai: { enabled: boolean; model: string | undefined; monthlyBudget: number };
   storage: { configured: boolean; bucket: string | undefined };
+  photos: {
+    /** HMAC key for image URLs; random per process outside production when unset. */
+    urlSecret: string | undefined;
+    defaultStatus: 'visible' | 'pending';
+    urlTtlSeconds: number;
+  };
   /** The raw validated env, for adapters that need a secret. Never log this object. */
   secrets: Pick<
     Env,
@@ -111,6 +117,11 @@ export function buildConfig(env: Env): AppConfig {
     },
     ai: { enabled: env.AI_ENABLED, model: env.OPENAI_MODEL, monthlyBudget: env.AI_MONTHLY_BUDGET },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
+    photos: {
+      urlSecret: env.PHOTO_URL_SECRET ?? ephemeral(),
+      defaultStatus: env.PHOTO_DEFAULT_STATUS,
+      urlTtlSeconds: 60 * 60,
+    },
     secrets: {
       REVENUECAT_SECRET_API_KEY: env.REVENUECAT_SECRET_API_KEY,
       REVENUECAT_WEBHOOK_AUTH: env.REVENUECAT_WEBHOOK_AUTH,

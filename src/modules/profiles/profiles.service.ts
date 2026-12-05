@@ -51,7 +51,8 @@ export function toProfileView(p: ProfileLean, now: Date) {
     ...(p.prompt?.question && p.prompt.answer
       ? { prompt: { question: p.prompt.question, answer: p.prompt.answer } }
       : {}),
-    photos: [] as { id: string; url: string; alt: string }[],
+    // Filled in by photos.decorate for the viewer (signed, short-lived URLs).
+    photos: [] as { id: string; url: string; thumbUrl: string; alt: string }[],
     ...(typeof p.illustrationSeed === 'number' ? { illustration: { seed: p.illustrationSeed } } : {}),
     isFixture: p.isFixture,
   };

@@ -41,6 +41,9 @@ services:
         generateValue: true
       - key: REFRESH_TOKEN_PEPPER
         generateValue: true
+      # Signs profile photo URLs (1-hour expiry). Changing it only makes old image URLs stop working.
+      - key: PHOTO_URL_SECRET
+        generateValue: true
       # Accepted ID-token audiences: the iOS bundle ID for Apple; the Google OAuth web client ID(s).
       - key: APPLE_AUDIENCES
         value: com.kronium.blinger

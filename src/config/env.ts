@@ -91,6 +91,11 @@ export const envSchema = z
     STORAGE_ACCESS_KEY: optionalString,
     STORAGE_SECRET_KEY: optionalString,
 
+    // Profile photos: signs the short-lived image URLs. Unset in production: photo uploads and images return 503.
+    PHOTO_URL_SECRET: optionalString,
+    // New uploads start visible (owner's decision, 2026-12-04) or pending review once moderation exists.
+    PHOTO_DEFAULT_STATUS: z.enum(['visible', 'pending']).default('visible'),
+
     // RevenueCat (server-side only)
     REVENUECAT_SECRET_API_KEY: optionalString,
     REVENUECAT_WEBHOOK_AUTH: optionalString,
@@ -129,6 +134,9 @@ export const envSchema = z
     }
     if (env.REVENUECAT_WEBHOOK_AUTH !== undefined && env.REVENUECAT_WEBHOOK_AUTH.length < 32) {
       issue('REVENUECAT_WEBHOOK_AUTH', 'must be at least 32 characters');
+    }
+    if (env.PHOTO_URL_SECRET !== undefined && env.PHOTO_URL_SECRET.length < 32) {
+      issue('PHOTO_URL_SECRET', 'must be at least 32 characters');
     }
     if (env.ACCESS_TOKEN_SECRET !== undefined && env.ACCESS_TOKEN_SECRET.length < 32) {
       issue('ACCESS_TOKEN_SECRET', 'must be at least 32 characters');

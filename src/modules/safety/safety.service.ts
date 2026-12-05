@@ -6,13 +6,19 @@ import { AppError } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
 import { ICEBREAKER_BY_ID } from '../matches/icebreaker-prompts.js';
 import { canonicalPair } from '../matching/matching.model.js';
+import type { PhotosService } from '../photos/photos.service.js';
 import type { CurrentUser } from '../users/users.service.js';
 import type { REPORT_REASONS } from './safety.model.js';
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /** Block, unblock and report. Free for everyone, always. */
-export function createSafetyService(deps: { models: Models; clock: Clock; logger: Logger }) {
+export function createSafetyService(deps: {
+  models: Models;
+  clock: Clock;
+  logger: Logger;
+  photos: Pick<PhotosService, 'retainForReport'>;
+}) {
   const { models, clock } = deps;
 
   async function block(user: CurrentUser, targetId: string) {
@@ -124,7 +130,11 @@ export function createSafetyService(deps: { models: Models; clock: Clock; logger
       const messages = input.messageId
         ? await messageEvidence(user.id, input.targetId, input.messageId)
         : null;
-      const evidence = answer || messages ? { ...answer, ...(messages ? { messages } : {}) } : null;
+      const photoIds = await deps.photos.retainForReport(input.targetId);
+      const evidence =
+        answer || messages || photoIds.length
+          ? { ...answer, ...(messages ? { messages } : {}), ...(photoIds.length ? { photoIds } : {}) }
+          : null;
       const [report] = await models.Report.create([
         {
           reporterId: user.id,

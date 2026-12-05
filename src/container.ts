@@ -38,6 +38,8 @@ import {
 } from './modules/subscriptions/subscriptions.service.js';
 import { createConsentService, type ConsentService } from './modules/consent/consent.service.js';
 import { createMatchesService, type MatchesService } from './modules/matches/matches.service.js';
+import { createGridFsPhotoStorage } from './modules/photos/photo-storage.js';
+import { createPhotosService, type PhotosService } from './modules/photos/photos.service.js';
 import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
 import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
 import { createSafetyService, type SafetyService } from './modules/safety/safety.service.js';
@@ -75,6 +77,7 @@ export interface Services {
   consent: ConsentService;
   matching: MatchingService;
   matches: MatchesService;
+  photos: PhotosService;
   safety: SafetyService;
   ai: AiService;
   webhook: RevenueCatWebhookService;
@@ -205,9 +208,17 @@ export function createServices(deps: {
   const usage = createUsageService({ models, subscriptions, clock });
   const profiles = createProfilesService({ models, clock, isProduction: config.isProduction });
   const consent = createConsentService({ models, clock });
-  const matching = createMatchingService({ models, profiles, subscriptions, usage, logger, clock });
-  const matches = createMatchesService({ models, profiles, clock });
-  const safety = createSafetyService({ models, clock, logger });
+  const photos = createPhotosService({
+    models,
+    storage: createGridFsPhotoStorage(deps.connection),
+    profiles,
+    clock,
+    logger,
+    config: config.photos,
+  });
+  const matching = createMatchingService({ models, profiles, subscriptions, usage, logger, clock, photos });
+  const matches = createMatchesService({ models, profiles, clock, photos });
+  const safety = createSafetyService({ models, clock, logger, photos });
   const ai = createAiService({
     provider: providers.ai,
     enabled: config.ai.enabled,
@@ -232,7 +243,11 @@ export function createServices(deps: {
     logger,
     handlers: {
       [RECONCILE_JOB]: (payload) => webhook.reconcile(payload),
-      [DELETE_USER_JOB]: (payload) => users.processDeletion(String(payload.userId)),
+      [DELETE_USER_JOB]: async (payload) => {
+        // Photos first: idempotent, so a retried job is safe even after the account is marked deleted.
+        await photos.deleteAllFor(String(payload.userId));
+        await users.processDeletion(String(payload.userId));
+      },
     },
     onTick: async () => {
       await usage.recoverExpiredLeases();
@@ -248,6 +263,7 @@ export function createServices(deps: {
     consent,
     matching,
     matches,
+    photos,
     safety,
     ai,
     webhook,

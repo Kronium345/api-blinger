@@ -27,7 +27,8 @@
     "docker:mongo": "docker compose up -d mongo",
     "db:indexes": "node --env-file-if-exists=.env --import tsx scripts/db-indexes.ts",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed-fixtures.ts",
-    "outbox:replay": "node --env-file-if-exists=.env --import tsx scripts/outbox-replay.ts"
+    "outbox:replay": "node --env-file-if-exists=.env --import tsx scripts/outbox-replay.ts",
+    "photos:hide": "node --env-file-if-exists=.env --import tsx scripts/photos-hide.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
@@ -42,6 +43,7 @@
     "nodemailer": "^10.6.3",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "sharp": "^0.35.6",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
   },
@@ -49,6 +51,7 @@
     "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
     "@types/swagger-ui-express": "^4.1.8",

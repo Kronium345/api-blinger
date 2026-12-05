@@ -12,7 +12,12 @@ export const ProfileSchema = z
     goals: z.array(z.enum(['long-term', 'something-casual', 'new-friends', 'figuring-it-out'])),
     interests: z.array(z.string()).openapi({ description: 'Curated interests, then the member’s own tags.' }),
     prompt: z.object({ question: z.string(), answer: z.string() }).optional(),
-    photos: z.array(z.object({ id: z.string(), url: z.string(), alt: z.string() })),
+    photos: z
+      .array(z.object({ id: z.string(), url: z.string(), thumbUrl: z.string(), alt: z.string() }))
+      .openapi({
+        description:
+          'Visible photos in order. `url` and `thumbUrl` are paths relative to the API origin, signed for you and valid for about an hour.',
+      }),
     illustration: z.object({ seed: z.number() }).optional(),
     isFixture: z.boolean().openapi({ description: 'FICTIONAL seed profile; never served in production.' }),
   })

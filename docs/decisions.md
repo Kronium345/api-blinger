@@ -175,3 +175,13 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
   your decision to remove them.
 - Docker Desktop failed to start on the development machine during Phase 1, so the Docker image and compose
   file were written but not built locally. CI builds the image as a portability check; Render deploys use the native Node runtime instead. `npm run db:local` is a Docker-free local replica set.
+
+## Profile photos (decided 2026-12-04)
+
+- **Storage:** MongoDB GridFS bucket `photos` (private, same database; no new paid service). Metadata in `photo_records`. `PhotoStorage` is an interface so a private S3/R2 bucket can replace GridFS later without route changes.
+- **Upload:** `POST /api/v1/profiles/me/photos`, multipart field `photo`, multer memory storage (never written to disk), 10 MB, JPEG/PNG/WebP/HEIC/HEIF only; Idempotency-Key required (a retry returns the stored photo). Up to 6 photos (`409 PHOTO_LIMIT`), 20 uploads an hour per member, finished profile required.
+- **Processing:** sharp decodes (non-images → `INVALID_IMAGE`; under 400 px on a side → `IMAGE_TOO_SMALL`), applies EXIF orientation, re-encodes as JPEG q82 at most 1600 px plus a 400 px square thumbnail. All metadata (EXIF incl. GPS, XMP, ICC) is removed. Never enlarged.
+- **Serving:** profile views carry `photos[{id,url,thumbUrl,alt}]` with paths signed by HMAC-SHA256 (`PHOTO_URL_SECRET`) over photo, size, expiry and viewer; about 1 hour (rounded to the quarter hour so URLs are cacheable). `GET /api/v1/photos/:id/:size` needs no bearer token; it re-checks that the photo is visible, the profile is showable and no block exists either way (404), and refuses tampered or expired links (403). `Cache-Control: private, max-age=3600`. Without a secret in production, photos are omitted and uploads return 503.
+- **Moderation risk (accepted by the owner):** photos are visible immediately (`PHOTO_DEFAULT_STATUS=visible`) because no moderation queue exists yet. Mitigations: report/block from every surface; a report copies the reported member's photo ids into `Report.evidence.photoIds` and marks them retained; `npm run photos:hide -- <photoId>` takes a photo down at once. Switch the default to `pending` once review exists. Revisit before any public launch (Apple 1.2, Google Play UGC, Online Safety Act).
+- **Deletion:** deleting a photo removes its files immediately unless it is report evidence (then hidden and kept for the safety retention period). Account deletion removes all photos the same way.
+- **Never** used for discovery ranking, matching, AI, analytics, face or ethnicity inference; logs carry ids and sizes only, never signed URLs.

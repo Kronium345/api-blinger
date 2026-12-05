@@ -37,6 +37,9 @@ export const ErrorCode = {
   CONSENT_OUTDATED: 'CONSENT_OUTDATED',
   ALREADY_ANSWERED: 'ALREADY_ANSWERED',
   MESSAGE_LIMIT: 'MESSAGE_LIMIT',
+  INVALID_IMAGE: 'INVALID_IMAGE',
+  IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL',
+  PHOTO_LIMIT: 'PHOTO_LIMIT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

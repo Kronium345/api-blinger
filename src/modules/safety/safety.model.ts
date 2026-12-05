@@ -39,6 +39,8 @@ export const reportSchema = new Schema(
         {
           icebreakerQuestion: { type: String },
           icebreakerAnswer: { type: String },
+          /** The reported member's photos at the time (kept, hidden, for the retention period). */
+          photoIds: { type: [String], default: undefined },
           messages: {
             type: [
               new Schema(

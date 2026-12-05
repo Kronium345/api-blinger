@@ -13,6 +13,7 @@ import {
 import type { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { capabilitiesFor } from '../usage/plans.js';
 import { hashRequest, type UsageService } from '../usage/usage.service.js';
+import type { PhotosService } from '../photos/photos.service.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { canonicalPair } from './matching.model.js';
 
@@ -45,8 +46,9 @@ export function createMatchingService(deps: {
   usage: UsageService;
   logger: Logger;
   clock: Clock;
+  photos: PhotosService;
 }) {
-  const { models, profiles, subscriptions, usage, clock } = deps;
+  const { models, profiles, subscriptions, usage, clock, photos } = deps;
 
   /** Everyone this member must not see: themself and blocks in either direction. */
   async function blockedIds(userId: string): Promise<string[]> {
@@ -133,7 +135,10 @@ export function createMatchingService(deps: {
         .lean<ProfileLean[]>();
       const page = rows.slice(0, limit);
       return {
-        items: page.map((p) => profiles.view(p)),
+        items: await photos.decorate(
+          page.map((p) => profiles.view(p)),
+          user.id,
+        ),
         nextCursor: rows.length > limit ? (page.at(-1)?._id ?? null) : null,
       };
     },
@@ -219,7 +224,10 @@ export function createMatchingService(deps: {
       return {
         count: showable.length,
         profiles: caps.incomingLikesList
-          ? showable.slice(0, RECEIVED_PAGE).map((p) => profiles.view(p))
+          ? await photos.decorate(
+              showable.slice(0, RECEIVED_PAGE).map((p) => profiles.view(p)),
+              user.id,
+            )
           : null,
       };
     },
@@ -247,7 +255,8 @@ export function createMatchingService(deps: {
           throw new AppError(422, ErrorCode.NOTHING_TO_UNDO, 'There is no pass to bring back.');
         }
         await models.Decision.deleteOne({ _id: last._id, action: 'pass' });
-        const result = { profile: profiles.view(profile) };
+        const [view] = await photos.decorate([profiles.view(profile)], user.id);
+        const result = { profile: view ?? profiles.view(profile) };
         await usage.commit(reserved.reservation, { result });
         return result;
       } catch (error) {
