@@ -28,7 +28,8 @@
     "db:indexes": "node --env-file-if-exists=.env --import tsx scripts/db-indexes.ts",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed-fixtures.ts",
     "outbox:replay": "node --env-file-if-exists=.env --import tsx scripts/outbox-replay.ts",
-    "photos:hide": "node --env-file-if-exists=.env --import tsx scripts/photos-hide.ts"
+    "photos:hide": "node --env-file-if-exists=.env --import tsx scripts/photos-hide.ts",
+    "db:unseed": "node --env-file-if-exists=.env --import tsx scripts/unseed-fixtures.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

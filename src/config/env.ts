@@ -111,6 +111,24 @@ export const envSchema = z
 
     // Push notifications
     EXPO_ACCESS_TOKEN: optionalString,
+
+    // Email sign-in codes. smtp = Resend through nodemailer; log = print codes (development only).
+    // Unset: development logs codes; production turns email sign-in off (503).
+    // staging = the current service before launch: FICTIONAL fixtures shown and seeding allowed.
+    // Missing means production (fails safe). Switch to production before real members can sign up.
+    DEPLOY_ENV: z.preprocess(emptyToUndefined, z.enum(['production', 'staging']).default('production')),
+    MAIL_TRANSPORT: z.preprocess(emptyToUndefined, z.enum(['smtp', 'log']).optional()),
+    MAIL_FROM: optionalString,
+    RESEND_API_KEY: optionalString,
+    // App Review account: this one address also accepts this fixed 6-digit code (no email sent).
+    REVIEW_EMAIL: z.preprocess(emptyToUndefined, z.email().optional()),
+    REVIEW_CODE: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .regex(/^\d{6}$/, 'must be 6 digits')
+        .optional(),
+    ),
   })
   .superRefine((env, ctx) => {
     const issue = (path: string, message: string) => {
@@ -121,6 +139,15 @@ export const envSchema = z
       if (!env.OPENAI_API_KEY) issue('OPENAI_API_KEY', 'is required when AI_ENABLED=true');
       if (!env.OPENAI_MODEL) issue('OPENAI_MODEL', 'is required when AI_ENABLED=true');
       if (env.AI_MONTHLY_BUDGET <= 0) issue('AI_MONTHLY_BUDGET', 'must be > 0 when AI_ENABLED=true');
+    }
+    if (env.MAIL_TRANSPORT === 'smtp' && (!env.RESEND_API_KEY || !env.MAIL_FROM)) {
+      issue('RESEND_API_KEY', 'RESEND_API_KEY and MAIL_FROM are required when MAIL_TRANSPORT=smtp');
+    }
+    if (Boolean(env.REVIEW_EMAIL) !== Boolean(env.REVIEW_CODE)) {
+      issue('REVIEW_CODE', 'REVIEW_EMAIL and REVIEW_CODE must be set together');
+    }
+    if (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'log') {
+      issue('MAIL_TRANSPORT', 'must not be log in production (codes would be written to logs)');
     }
     if (env.REVENUECAT_SECRET_API_KEY && !env.REVENUECAT_PROJECT_ID) {
       issue(

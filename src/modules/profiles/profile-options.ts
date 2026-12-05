@@ -1,4 +1,4 @@
-import { RELATIONSHIP_GOALS } from './profile.model.js';
+import { GENDERS, RELATIONSHIP_GOALS, SHOW_ME } from './profile.model.js';
 
 /**
  * Server-owned choices for onboarding and profile editing. The app reads them from
@@ -204,6 +204,11 @@ export function profileOptions() {
     areas: UK_AREAS,
     interestGroups: INTEREST_GROUPS,
     goals: RELATIONSHIP_GOALS,
+    genders: GENDERS.map((id) => ({ id, label: id === 'man' ? 'Man' : 'Woman' })),
+    showMe: SHOW_ME.map((id) => ({
+      id,
+      label: id === 'men' ? 'Men' : id === 'women' ? 'Women' : 'Everyone',
+    })),
     promptQuestions: PROMPT_QUESTIONS,
     agreementVersion: AGREEMENT_VERSION,
     limits: PROFILE_LIMITS,

@@ -6,6 +6,10 @@ export { ConfigError, parseEnv, type Env } from './env.js';
 /** Typed, derived application configuration. Built from a validated Env only. */
 export interface AppConfig {
   env: Env['NODE_ENV'];
+  /** staging before launch: fixtures shown and seedable even with NODE_ENV=production. */
+  deployEnv: Env['DEPLOY_ENV'];
+  /** Whether FICTIONAL fixture profiles may be served and seeded. */
+  fixturesAllowed: boolean;
   isProduction: boolean;
   host: string;
   port: number;
@@ -47,6 +51,12 @@ export interface AppConfig {
   };
   ai: { enabled: boolean; model: string | undefined; monthlyBudget: number };
   storage: { configured: boolean; bucket: string | undefined };
+  mail: {
+    /** none = email sign-in is off (503). */
+    transport: 'smtp' | 'log' | 'none';
+    from: string;
+    reviewEmail: string | undefined;
+  };
   photos: {
     /** HMAC key for image URLs; random per process outside production when unset. */
     urlSecret: string | undefined;
@@ -64,6 +74,8 @@ export interface AppConfig {
     | 'ACCESS_TOKEN_SECRET'
     | 'REFRESH_TOKEN_PEPPER'
     | 'EXPO_ACCESS_TOKEN'
+    | 'RESEND_API_KEY'
+    | 'REVIEW_CODE'
   >;
 }
 
@@ -75,6 +87,8 @@ export function buildConfig(env: Env): AppConfig {
   const refreshPepper = sessionsFromEnv ? env.REFRESH_TOKEN_PEPPER : ephemeral();
   return {
     env: env.NODE_ENV,
+    deployEnv: env.DEPLOY_ENV,
+    fixturesAllowed: !isProduction || env.DEPLOY_ENV === 'staging',
     isProduction,
     host: env.HOST,
     port: env.PORT,
@@ -117,6 +131,11 @@ export function buildConfig(env: Env): AppConfig {
     },
     ai: { enabled: env.AI_ENABLED, model: env.OPENAI_MODEL, monthlyBudget: env.AI_MONTHLY_BUDGET },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
+    mail: {
+      transport: env.MAIL_TRANSPORT ?? (isProduction ? 'none' : 'log'),
+      from: env.MAIL_FROM ?? 'Blinger <onboarding@resend.dev>',
+      reviewEmail: env.REVIEW_EMAIL,
+    },
     photos: {
       urlSecret: env.PHOTO_URL_SECRET ?? ephemeral(),
       defaultStatus: env.PHOTO_DEFAULT_STATUS,
@@ -131,6 +150,8 @@ export function buildConfig(env: Env): AppConfig {
       ACCESS_TOKEN_SECRET: accessSecret,
       REFRESH_TOKEN_PEPPER: refreshPepper,
       EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
+      RESEND_API_KEY: env.RESEND_API_KEY,
+      REVIEW_CODE: env.REVIEW_CODE,
     },
   };
 }

@@ -4,7 +4,7 @@ import { sendData } from '../../lib/http.js';
 import { createRateLimiter } from '../../middleware/rate-limit.js';
 import { validate } from '../../middleware/validate.js';
 import { getActor } from '../auth/authenticate.js';
-import { RELATIONSHIP_GOALS } from './profile.model.js';
+import { GENDERS, RELATIONSHIP_GOALS, SHOW_ME } from './profile.model.js';
 import { PROFILE_LIMITS, profileOptions } from './profile-options.js';
 import type { ProfilesService } from './profiles.service.js';
 
@@ -21,6 +21,8 @@ export const ProfileBody = z.strictObject({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   areaId: slug,
+  gender: z.enum(GENDERS),
+  showMe: z.enum(SHOW_ME),
   goals: z.array(z.enum(RELATIONSHIP_GOALS)).min(PROFILE_LIMITS.goals.min).max(PROFILE_LIMITS.goals.max),
   interests: z.array(z.string().max(40)).max(PROFILE_LIMITS.interests.max),
   customInterests: z.array(z.string().max(60)).max(PROFILE_LIMITS.customInterests.max).default([]),

@@ -3,10 +3,22 @@ import { trusted } from 'mongoose';
 import type { Models } from '../../database/models.js';
 import { ProviderError } from '../../integrations/provider-errors.js';
 import type { Clock } from '../../lib/clock.js';
-import { AppError } from '../../lib/errors.js';
+import { AppError, ErrorCode } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
+import type { Mailer } from '../../lib/mailer/mailer.js';
 import type { UsersService } from '../users/users.service.js';
 import type { IdentityProvider, SignInProvider } from './identity-provider.js';
+import {
+  CODE_MAX_ATTEMPTS,
+  CODE_TTL_MS,
+  codeEmail,
+  hashCode,
+  hashEmail,
+  newCode,
+  normaliseEmail,
+  sameSecret,
+  SEND_LIMITS,
+} from './email-sign-in.js';
 import { hashRefreshToken, newRefreshToken, type SessionTokens } from './session-tokens.js';
 
 export interface IssuedSession {
@@ -39,8 +51,11 @@ export function createAuthService(deps: {
   refreshTtlDays: number;
   clock: Clock;
   logger: Logger;
+  /** Email sign-in: null when off (production without MAIL_TRANSPORT=smtp). */
+  mailer: Mailer | null;
+  review?: { email: string | undefined; code: string | undefined };
 }) {
-  const { models, users, identity, tokens, refreshPepper, clock, logger } = deps;
+  const { models, users, identity, tokens, refreshPepper, clock, logger, mailer } = deps;
   const ttlMs = deps.refreshTtlDays * 24 * 60 * 60_000;
 
   const requireConfigured = () => {
@@ -72,7 +87,103 @@ export function createAuthService(deps: {
     };
   }
 
+  const disabledStates = new Set(['deleting', 'deleted', 'suspended']);
+  const accountDisabled = () => new AppError(403, 'ACCOUNT_DISABLED', 'This account is not available.');
+  const invalidCode = () =>
+    new AppError(
+      400,
+      ErrorCode.INVALID_CODE,
+      'That code is wrong or has expired. Check it, or ask for a new one.',
+    );
+  const isReview = (normalised: string) =>
+    Boolean(deps.review?.email && deps.review.code && normaliseEmail(deps.review.email) === normalised);
+
+  async function signInWithEmail(normalised: string, emailHash: string): Promise<IssuedSession> {
+    const user = await users.findOrCreateByIdentity({
+      provider: 'email',
+      subject: emailHash,
+      verifiedEmail: normalised,
+    });
+    if (disabledStates.has(user.status)) throw accountDisabled();
+    return issue(user.id, randomUUID(), clock.now());
+  }
+
   return {
+    /**
+     * POST /auth/email/start. Always resolves the same way whether or not the address has an account,
+     * and silently sends nothing past the per-address limits (no enumeration, no mail bombing).
+     */
+    async startEmail(email: string): Promise<void> {
+      const { pepper } = requireConfigured();
+      const normalised = normaliseEmail(email);
+      if (isReview(normalised)) return;
+      if (!mailer) throw AppError.featureDisabled('Email sign-in is not available yet.');
+      const emailHash = hashEmail(pepper, normalised);
+      const now = clock.now();
+      for (const limit of SEND_LIMITS) {
+        const recent = await models.EmailSend.countDocuments({
+          emailHash,
+          sentAt: trusted({ $gt: new Date(now.getTime() - limit.windowMs) }),
+        });
+        if (recent >= limit.max) {
+          logger.warn({ emailHash: emailHash.slice(0, 12) }, 'Email code limit reached; nothing sent');
+          return;
+        }
+      }
+      const code = newCode();
+      await models.EmailCode.findOneAndUpdate(
+        { emailHash },
+        {
+          $set: {
+            codeHash: hashCode(pepper, emailHash, code),
+            attempts: 0,
+            expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+          },
+        },
+        { upsert: true },
+      );
+      await models.EmailSend.create([{ emailHash, sentAt: now }]);
+      try {
+        await mailer.send({ to: normalised, ...codeEmail(code) });
+      } catch (error) {
+        logger.error({ err: error instanceof Error ? error.message : 'unknown' }, 'Sign-in email failed');
+        await models.EmailCode.deleteOne({ emailHash });
+        throw AppError.unavailable('We couldn’t send the email. Please try again in a moment.', 30);
+      }
+    },
+
+    /** POST /auth/email/verify. Single use; 5 wrong tries ends the code. */
+    async verifyEmail(email: string, code: string): Promise<IssuedSession> {
+      const { pepper } = requireConfigured();
+      const normalised = normaliseEmail(email);
+      const emailHash = hashEmail(pepper, normalised);
+      if (isReview(normalised) && deps.review?.code && sameSecret(code, deps.review.code)) {
+        return signInWithEmail(normalised, emailHash);
+      }
+      const now = clock.now();
+      const pending = await models.EmailCode.findOne({
+        emailHash,
+        expiresAt: trusted({ $gt: now }),
+      }).lean<{ codeHash: string; attempts: number }>();
+      if (!pending) throw invalidCode();
+      if (!sameSecret(hashCode(pepper, emailHash, code), pending.codeHash)) {
+        const after = await models.EmailCode.findOneAndUpdate(
+          { emailHash },
+          { $inc: { attempts: 1 } },
+          { returnDocument: 'after' },
+        ).lean<{ attempts: number }>();
+        if (!after || after.attempts >= CODE_MAX_ATTEMPTS) {
+          await models.EmailCode.deleteOne({ emailHash });
+          throw new AppError(429, ErrorCode.CODE_ATTEMPTS, 'Too many wrong tries. Ask for a new code.');
+        }
+        throw invalidCode();
+      }
+      // Claim it atomically: two requests with the right code can't both sign in.
+      const claimed = await models.EmailCode.findOneAndDelete({ emailHash, codeHash: pending.codeHash });
+      if (!claimed) throw invalidCode();
+      return signInWithEmail(normalised, emailHash);
+    },
+
     async signIn(provider: SignInProvider, idToken: string): Promise<IssuedSession> {
       requireConfigured();
       let verified;
@@ -88,9 +199,7 @@ export function createAuthService(deps: {
         throw AppError.unauthenticated('That sign-in could not be verified.');
       }
       const user = await users.findOrCreateByIdentity(verified);
-      if (user.status === 'deleting' || user.status === 'deleted' || user.status === 'suspended') {
-        throw new AppError(403, 'ACCOUNT_DISABLED', 'This account is not available.');
-      }
+      if (disabledStates.has(user.status)) throw accountDisabled();
       return issue(user.id, randomUUID(), clock.now());
     },
 

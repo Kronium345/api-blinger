@@ -10,6 +10,7 @@ export const ProfileSchema = z
     areaLabel: z.string().openapi({ description: 'Coarse area; never coordinates.' }),
     bio: z.string(),
     goals: z.array(z.enum(['long-term', 'something-casual', 'new-friends', 'figuring-it-out'])),
+    gender: z.enum(['man', 'woman']).nullable(),
     interests: z.array(z.string()).openapi({ description: 'Curated interests, then the member’s own tags.' }),
     prompt: z.object({ question: z.string(), answer: z.string() }).optional(),
     photos: z
@@ -32,7 +33,7 @@ export function registerMatchingDocs(registry: OpenAPIRegistry) {
     tags: ['Discovery'],
     summary: 'Profiles to consider',
     description:
-      'Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue). Needs a finished profile (409 PROFILE_REQUIRED).',
+      'Only people who fit both members’ gender and “Show me” choices. Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue). Needs a finished profile (409 PROFILE_REQUIRED).',
     security: bearer,
     request: { query: z.object({ cursor: z.string().optional(), limit: z.number().int().optional() }) },
     responses: {
@@ -40,7 +41,9 @@ export function registerMatchingDocs(registry: OpenAPIRegistry) {
         description: 'Page',
         ...json(dataEnvelope(z.object({ items: z.array(ProfileSchema), nextCursor: z.string().nullable() }))),
       },
-      409: errorResponse('PROFILE_REQUIRED: finish onboarding first.'),
+      409: errorResponse(
+        'PROFILE_REQUIRED (finish onboarding) or PROFILE_INCOMPLETE (add gender and who you’d like to see).',
+      ),
       ...authErrors,
     },
   });

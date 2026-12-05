@@ -83,7 +83,8 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
      * resolve(); the verified email is stored only as a restricted field.
      */
     async findOrCreateByIdentity(identity: VerifiedIdentity): Promise<CurrentUser> {
-      const filter = { providerIssuer: `oidc:${identity.provider}`, providerSubject: identity.subject };
+      const providerIssuer = identity.provider === 'email' ? 'email' : `oidc:${identity.provider}`;
+      const filter = { providerIssuer, providerSubject: identity.subject };
       const existing = await models.User.findOne(filter).lean<UserLean>();
       if (existing) return toCurrentUser(existing);
       try {

@@ -41,6 +41,24 @@ services:
         generateValue: true
       - key: REFRESH_TOKEN_PEPPER
         generateValue: true
+      # Staging mode until launch (owner's decision 2026-12-05): FICTIONAL fixtures are served and
+      # `npm run db:seed` works. LAUNCH SWITCH: set to production and run `npm run db:unseed` before any
+      # real member can sign up (docs/release-urls.md › Launch checklist).
+      - key: DEPLOY_ENV
+        value: staging
+      # Email sign-in codes through Resend (nodemailer SMTP). MAIL_FROM must use a domain verified in
+      # Resend; until then only your own Resend account address receives mail. Unset: email sign-in is off.
+      - key: MAIL_TRANSPORT
+        value: smtp
+      - key: MAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      # App Review account: this address also accepts this fixed 6-digit code. Rotate after each review.
+      - key: REVIEW_EMAIL
+        sync: false
+      - key: REVIEW_CODE
+        sync: false
       # Signs profile photo URLs (1-hour expiry). Changing it only makes old image URLs stop working.
       - key: PHOTO_URL_SECRET
         generateValue: true

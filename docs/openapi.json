@@ -697,6 +697,51 @@
               ]
             }
           },
+          "genders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "man",
+                    "woman"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          },
+          "showMe": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "men",
+                    "women",
+                    "everyone"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          },
           "promptQuestions": {
             "type": "array",
             "items": {
@@ -826,6 +871,8 @@
           "areas",
           "interestGroups",
           "goals",
+          "genders",
+          "showMe",
           "promptQuestions",
           "agreementVersion",
           "limits"
@@ -873,6 +920,31 @@
                 "figuring-it-out"
               ]
             }
+          },
+          "gender": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "man",
+              "woman",
+              null
+            ],
+            "description": "Shown on your profile. null on profiles from before it was asked."
+          },
+          "showMe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "men",
+              "women",
+              "everyone",
+              null
+            ],
+            "description": "Private: only you see it. Used only to choose who you see and who sees you."
           },
           "interests": {
             "type": "array",
@@ -930,6 +1002,8 @@
           "areaLabel",
           "bio",
           "goals",
+          "gender",
+          "showMe",
           "interests",
           "customInterests",
           "prompt",
@@ -1017,6 +1091,17 @@
               ]
             }
           },
+          "gender": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "man",
+              "woman",
+              null
+            ]
+          },
           "interests": {
             "type": "array",
             "items": {
@@ -1089,6 +1174,7 @@
           "areaLabel",
           "bio",
           "goals",
+          "gender",
           "interests",
           "photos",
           "isFixture"
@@ -1505,6 +1591,184 @@
           },
           "503": {
             "description": "Sign-in is not configured or the provider is unreachable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/start": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Email a 6-digit sign-in code",
+        "description": "Always 202 with the same body, whether or not the address has an account. Past 3 codes in 15 minutes or 10 in an hour for one address, nothing more is sent (still 202). A new code replaces the previous one; codes last 10 minutes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "sent": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "required": [
+                        "sent"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (per IP).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FEATURE_DISABLED (email sign-in off) or SERVICE_UNAVAILABLE (email could not be sent).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with an email code",
+        "description": "Single use. Five wrong tries end the code (429 CODE_ATTEMPTS). The first success creates the account. Same session as the provider sign-in.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CODE (wrong, expired or used) or VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "CODE_ATTEMPTS or RATE_LIMITED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2166,6 +2430,21 @@
                       ]
                     }
                   },
+                  "gender": {
+                    "type": "string",
+                    "enum": [
+                      "man",
+                      "woman"
+                    ]
+                  },
+                  "showMe": {
+                    "type": "string",
+                    "enum": [
+                      "men",
+                      "women",
+                      "everyone"
+                    ]
+                  },
                   "interests": {
                     "type": "array",
                     "items": {
@@ -2207,6 +2486,8 @@
                   "displayName",
                   "areaId",
                   "goals",
+                  "gender",
+                  "showMe",
                   "interests"
                 ]
               }
@@ -2708,7 +2989,7 @@
           "Discovery"
         ],
         "summary": "Profiles to consider",
-        "description": "Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue). Needs a finished profile (409 PROFILE_REQUIRED).",
+        "description": "Only people who fit both members’ gender and “Show me” choices. Excludes you, anyone you already liked or passed, and blocks in either direction. Up to 10 a page (20 with expandedCuratedQueue). Needs a finished profile (409 PROFILE_REQUIRED).",
         "security": [
           {
             "bearerAuth": []
@@ -2794,7 +3075,7 @@
             }
           },
           "409": {
-            "description": "PROFILE_REQUIRED: finish onboarding first.",
+            "description": "PROFILE_REQUIRED (finish onboarding) or PROFILE_INCOMPLETE (add gender and who you’d like to see).",
             "content": {
               "application/json": {
                 "schema": {

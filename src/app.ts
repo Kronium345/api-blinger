@@ -34,6 +34,13 @@ export function createApp(deps: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  if (config.deployEnv === 'staging') {
+    // Staging mode (pre-launch): FICTIONAL fixtures are served. Visible to clients and reviewers.
+    app.use((_req, res, next) => {
+      res.setHeader('X-Blinger-Environment', 'staging');
+      next();
+    });
+  }
   app.set('trust proxy', config.http.trustProxy);
   app.set('query parser', 'simple');
 

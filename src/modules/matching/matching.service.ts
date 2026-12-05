@@ -14,6 +14,8 @@ import type { SubscriptionsService } from '../subscriptions/subscriptions.servic
 import { capabilitiesFor } from '../usage/plans.js';
 import { hashRequest, type UsageService } from '../usage/usage.service.js';
 import type { PhotosService } from '../photos/photos.service.js';
+import type { Gender, ShowMe } from '../profiles/profile.model.js';
+import { audienceFor } from './audience.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { canonicalPair } from './matching.model.js';
 
@@ -70,9 +72,32 @@ export function createMatchingService(deps: {
     );
   }
 
-  async function showableProfile(targetId: string): Promise<ProfileLean | null> {
+  /**
+   * The viewer's audience as a Mongo filter (the two-way gender rule). A viewer without gender or
+   * "Show me" (a profile from before plan 10) gets 409 PROFILE_INCOMPLETE.
+   */
+  async function audienceFilter(user: CurrentUser): Promise<Record<string, unknown>> {
+    const me = await models.Profile.findById(user.id, 'gender showMe').lean<{
+      gender?: Gender | null;
+      showMe?: ShowMe | null;
+    }>();
+    if (!me?.gender || !me.showMe) {
+      throw new AppError(
+        409,
+        ErrorCode.PROFILE_INCOMPLETE,
+        'Add your gender and who you’d like to see to your profile first.',
+      );
+    }
+    const { genders, showMes } = audienceFor({ gender: me.gender, showMe: me.showMe });
+    return { gender: trusted({ $in: genders }), showMe: trusted({ $in: showMes }) };
+  }
+
+  async function showableProfile(
+    targetId: string,
+    audience: Record<string, unknown>,
+  ): Promise<ProfileLean | null> {
     return models.Profile.findOne(
-      { _id: targetId, ...profiles.showableFilter() },
+      { _id: targetId, ...profiles.showableFilter(), ...audience },
       PROFILE_FIELDS,
     ).lean<ProfileLean>();
   }
@@ -117,6 +142,7 @@ export function createMatchingService(deps: {
   return {
     /** GET /discovery */
     async discover(user: CurrentUser, input: { cursor?: string; limit?: number }) {
+      const audience = await audienceFilter(user);
       const caps = await capabilities(user);
       const max = caps.expandedCuratedQueue ? DISCOVERY_PAGE.expanded : DISCOVERY_PAGE.free;
       const limit = Math.min(input.limit ?? max, max);
@@ -127,7 +153,7 @@ export function createMatchingService(deps: {
       const idFilter: Record<string, unknown> = { $nin: excluded };
       if (input.cursor) idFilter.$gt = input.cursor;
       const rows = await models.Profile.find(
-        { ...profiles.showableFilter(), _id: trusted(idFilter) },
+        { ...profiles.showableFilter(), ...audience, _id: trusted(idFilter) },
         PROFILE_FIELDS,
       )
         .sort({ _id: 1 })
@@ -150,7 +176,8 @@ export function createMatchingService(deps: {
     ): Promise<DecisionResult> {
       const { targetId, action } = input;
       if (targetId === user.id) throw AppError.unprocessable('You cannot like or pass on yourself.');
-      if (!(await showableProfile(targetId)) || (await isBlockedEitherWay(user.id, targetId)))
+      const audience = await audienceFilter(user);
+      if (!(await showableProfile(targetId, audience)) || (await isBlockedEitherWay(user.id, targetId)))
         throw unavailable();
 
       const existing = await models.Decision.findOne({ actorId: user.id, targetId }).lean<DecisionLean>();
@@ -206,6 +233,7 @@ export function createMatchingService(deps: {
 
     /** GET /likes/received: everyone sees the count; the list is a Plus convenience. */
     async received(user: CurrentUser) {
+      const audience = await audienceFilter(user);
       const caps = await capabilities(user);
       const likers = await models.Decision.find({ targetId: user.id, action: 'like' }, 'actorId').lean<
         { actorId: string }[]
@@ -216,7 +244,7 @@ export function createMatchingService(deps: {
       const hidden = new Set([...decided.map((d) => d.targetId), ...(await blockedIds(user.id))]);
       const candidateIds = likers.map((l) => l.actorId).filter((id) => !hidden.has(id));
       const showable = await models.Profile.find(
-        { ...profiles.showableFilter(), _id: trusted({ $in: candidateIds }) },
+        { ...profiles.showableFilter(), ...audience, _id: trusted({ $in: candidateIds }) },
         PROFILE_FIELDS,
       )
         .sort({ _id: 1 })
@@ -234,6 +262,7 @@ export function createMatchingService(deps: {
 
     /** POST /likes/undo: brings back the member's most recent decision if it was a pass. Plus only. */
     async undo(user: CurrentUser, input: { idempotencyKey: string }) {
+      const audience = await audienceFilter(user);
       const last = await models.Decision.findOne({ actorId: user.id })
         .sort({ createdAt: -1, _id: -1 })
         .lean<DecisionLean>();
@@ -250,7 +279,7 @@ export function createMatchingService(deps: {
       });
       if (reserved.kind === 'replay') return reserved.result as { profile: ProfileView };
       try {
-        const profile = last?.action === 'pass' ? await showableProfile(last.targetId) : null;
+        const profile = last?.action === 'pass' ? await showableProfile(last.targetId, audience) : null;
         if (!last || !profile || (await isBlockedEitherWay(user.id, last.targetId))) {
           throw new AppError(422, ErrorCode.NOTHING_TO_UNDO, 'There is no pass to bring back.');
         }

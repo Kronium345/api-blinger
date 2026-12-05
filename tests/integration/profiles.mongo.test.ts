@@ -72,6 +72,8 @@ const valid = {
   birthDate: '1996-04-20',
   areaId: 'leeds',
   goals: ['long-term'],
+  gender: 'woman',
+  showMe: 'everyone',
   interests: ['Cooking', 'hiking', 'Live music'],
   customInterests: ['Afrobeats'],
   bio: 'Fictional test member who likes long walks.',

@@ -40,6 +40,9 @@ export const ErrorCode = {
   INVALID_IMAGE: 'INVALID_IMAGE',
   IMAGE_TOO_SMALL: 'IMAGE_TOO_SMALL',
   PHOTO_LIMIT: 'PHOTO_LIMIT',
+  INVALID_CODE: 'INVALID_CODE',
+  CODE_ATTEMPTS: 'CODE_ATTEMPTS',
+  PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

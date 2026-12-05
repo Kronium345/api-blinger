@@ -86,6 +86,8 @@ async function member(ctx: Ctx, name: string) {
       birthDate: new Date('1995-06-01T00:00:00Z'),
       areaLabel: 'Test Area',
       goals: ['long-term'],
+      gender: 'woman',
+      showMe: 'everyone',
       interests: ['Cooking'],
       isFixture: true,
     },

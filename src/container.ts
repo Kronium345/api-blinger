@@ -24,6 +24,7 @@ import {
   disabledAccessTokenVerifier,
   type AccessTokenVerifier,
 } from './modules/auth/access-token.js';
+import { createLogMailer, createSmtpMailer, type Mailer } from './lib/mailer/mailer.js';
 import { createAuthService, type AuthService } from './modules/auth/auth.service.js';
 import { createMockIdentityProvider } from './modules/auth/identity-provider.mock.js';
 import {
@@ -178,12 +179,23 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
   };
 }
 
+/** Resend over SMTP, the development log, or null (email sign-in off). */
+export function mailerFor(config: AppConfig, logger: Logger): Mailer | null {
+  if (config.mail.transport === 'smtp' && config.secrets.RESEND_API_KEY) {
+    return createSmtpMailer({ from: config.mail.from, apiKey: config.secrets.RESEND_API_KEY, logger });
+  }
+  if (config.mail.transport === 'log' && !config.isProduction) return createLogMailer(logger);
+  return null;
+}
+
 export function createServices(deps: {
   config: AppConfig;
   connection: Connection;
   providers: Providers;
   clock: Clock;
   logger: Logger;
+  /** Tests pass an in-memory mailer. */
+  mailer?: Mailer | null;
 }): Services {
   const { config, providers, clock, logger } = deps;
   const models = createModels(deps.connection);
@@ -197,6 +209,8 @@ export function createServices(deps: {
     refreshTtlDays: config.sessions.refreshTokenTtlDays,
     clock,
     logger,
+    mailer: deps.mailer !== undefined ? deps.mailer : mailerFor(config, logger),
+    review: { email: config.mail.reviewEmail, code: config.secrets.REVIEW_CODE },
   });
   const subscriptions = createSubscriptionsService({
     models,
@@ -206,7 +220,7 @@ export function createServices(deps: {
     logger,
   });
   const usage = createUsageService({ models, subscriptions, clock });
-  const profiles = createProfilesService({ models, clock, isProduction: config.isProduction });
+  const profiles = createProfilesService({ models, clock, fixturesAllowed: config.fixturesAllowed });
   const consent = createConsentService({ models, clock });
   const photos = createPhotosService({
     models,

@@ -8,7 +8,8 @@ import { notConfigured } from '../../integrations/provider-errors.js';
 export type SignInProvider = 'google' | 'apple';
 
 export interface VerifiedIdentity {
-  provider: SignInProvider;
+  /** `email` comes from a verified email code (auth.service), not from an ID token. */
+  provider: SignInProvider | 'email';
   /** Stable provider subject. Mapped to an internal user UUID; never used as a billing ID. */
   subject: string;
   /** Only present when the provider asserts it as verified. Restricted field. */

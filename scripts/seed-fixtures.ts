@@ -6,17 +6,31 @@ import { AGREEMENT_VERSION } from '../src/modules/profiles/profile-options.js';
 
 /**
  * FICTIONAL FIXTURES — NOT REAL PEOPLE. Seeds eight invented profiles (the same ones the app's demo
- * uses) for local development and staging. Refuses to run in production.
+ * uses) for local development and staging mode (DEPLOY_ENV=staging). Refuses to run in production mode.
  *
  *   npm run db:seed                               # fixtures only
  *   npm run db:seed -- --for <userId>             # also give that user a profile, and have three
  *                                                 # fixtures like them, so a like back shows a match
  */
 const config = loadConfig();
-if (config.isProduction) {
-  createLogger({ level: 'error' }).error('Refusing to seed fictional profiles: NODE_ENV=production.');
+if (!config.fixturesAllowed) {
+  createLogger({ level: 'error' }).error(
+    'Refusing to seed fictional profiles: production mode (set DEPLOY_ENV=staging only before launch).',
+  );
   process.exit(1);
 }
+
+/** Odd fixtures are women, even are men; "Show me" is spread so every test member sees someone. */
+const AUDIENCE: Record<string, { gender: 'man' | 'woman'; showMe: 'men' | 'women' | 'everyone' }> = {
+  '01': { gender: 'woman', showMe: 'men' },
+  '02': { gender: 'man', showMe: 'women' },
+  '03': { gender: 'woman', showMe: 'everyone' },
+  '04': { gender: 'man', showMe: 'women' },
+  '05': { gender: 'woman', showMe: 'men' },
+  '06': { gender: 'man', showMe: 'everyone' },
+  '07': { gender: 'woman', showMe: 'men' },
+  '08': { gender: 'man', showMe: 'women' },
+};
 
 const FIXTURES = [
   [
@@ -141,7 +155,8 @@ function birthDateFor(age: number): Date {
 // Fixture documents seeded before onboarding stored a fixed `age`; it is now worked out from birthDate.
 await database.connection.collection('profiles').updateMany({ isFixture: true }, { $unset: { age: '' } });
 
-const LIKES_NEW_MEMBERS = new Set(['01', '04', '07']);
+// Fixtures that fit the --for member (a woman who wants to see everyone) and like them first.
+const LIKES_NEW_MEMBERS = new Set(['03', '04', '06']);
 
 const forIndex = process.argv.indexOf('--for');
 const forUser = forIndex > -1 ? process.argv[forIndex + 1] : undefined;
@@ -163,6 +178,7 @@ for (const [n, displayName, age, areaLabel, bio, goals, interests, question, ans
         areaLabel,
         bio,
         goals: [...goals],
+        ...AUDIENCE[n],
         interests: [...interests],
         prompt: { question, answer },
         illustrationSeed: seed,
@@ -201,6 +217,8 @@ if (forUser) {
           areaId: 'central-london',
           areaLabel: 'Central London',
           goals: ['long-term', 'new-friends'],
+          gender: 'woman',
+          showMe: 'everyone',
           interests: ['Live music', 'Cooking', 'Hiking', 'Film photography', 'Board games'],
           isFixture: true,
           visible: true,

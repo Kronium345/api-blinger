@@ -1,7 +1,7 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { authErrors, bearer } from '../../openapi/common.js';
 import { dataEnvelope, errorResponse, z } from '../../openapi/registry.js';
-import { RELATIONSHIP_GOALS } from './profile.model.js';
+import { GENDERS, RELATIONSHIP_GOALS, SHOW_ME } from './profile.model.js';
 
 const json = (schema: z.ZodType) => ({ content: { 'application/json': { schema } } });
 
@@ -18,6 +18,13 @@ const MyProfileSchema = z
     areaLabel: z.string(),
     bio: z.string(),
     goals: z.array(z.enum(RELATIONSHIP_GOALS)),
+    gender: z
+      .enum(GENDERS)
+      .nullable()
+      .openapi({ description: 'Shown on your profile. null on profiles from before it was asked.' }),
+    showMe: z.enum(SHOW_ME).nullable().openapi({
+      description: 'Private: only you see it. Used only to choose who you see and who sees you.',
+    }),
     interests: z.array(z.string()).openapi({ description: 'From the curated list.' }),
     customInterests: z.array(z.string()).openapi({ description: 'The member’s own tags (up to 3).' }),
     prompt: z
@@ -40,6 +47,8 @@ const ProfileOptionsSchema = z
       }),
     interestGroups: z.array(z.object({ id: z.string(), label: z.string(), interests: z.array(z.string()) })),
     goals: z.array(z.enum(RELATIONSHIP_GOALS)),
+    genders: z.array(z.object({ id: z.enum(GENDERS), label: z.string() })),
+    showMe: z.array(z.object({ id: z.enum(SHOW_ME), label: z.string() })),
     promptQuestions: z.array(z.object({ id: z.string(), question: z.string() })),
     agreementVersion: z.string(),
     limits: z.object({
@@ -116,6 +125,8 @@ export function registerProfilesDocs(registry: OpenAPIRegistry) {
           birthDate: z.string().optional().openapi({ description: 'YYYY-MM-DD' }),
           areaId: z.string(),
           goals: z.array(z.enum(RELATIONSHIP_GOALS)),
+          gender: z.enum(GENDERS),
+          showMe: z.enum(SHOW_ME),
           interests: z.array(z.string()),
           customInterests: z.array(z.string()).optional(),
           bio: z.string().optional(),

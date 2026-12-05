@@ -8,6 +8,13 @@ import type { AuthService, IssuedSession } from './auth.service.js';
 export const SignInParams = z.strictObject({ provider: z.enum(['apple', 'google']) });
 export const SignInBody = z.strictObject({ idToken: z.string().min(10).max(8192) });
 export const RefreshBody = z.strictObject({ refreshToken: z.string().min(20).max(256) });
+// Pasted addresses often carry spaces; trim before checking the format.
+const emailField = z.string().trim().max(254).pipe(z.email());
+export const EmailStartBody = z.strictObject({ email: emailField });
+export const EmailVerifyBody = z.strictObject({
+  email: emailField,
+  code: z.string().regex(/^\d{6}$/, 'must be 6 digits'),
+});
 
 export function toSessionView(session: IssuedSession) {
   return {
@@ -44,6 +51,24 @@ export function authRouter(deps: {
     await deps.auth.logout(refreshToken);
     res.status(204).end();
   });
+
+  // Email codes: registered before /auth/:provider. Same answer for every address (no enumeration).
+  router.post('/auth/email/start', limiter, validate({ body: EmailStartBody }), async (_req, res) => {
+    const { body } = res.locals.validated as { body: z.infer<typeof EmailStartBody> };
+    await deps.auth.startEmail(body.email);
+    sendData(res, { sent: true }, { status: 202 });
+  });
+  const verifyLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
+  router.post(
+    '/auth/email/verify',
+    limiter,
+    verifyLimiter,
+    validate({ body: EmailVerifyBody }),
+    async (_req, res) => {
+      const { body } = res.locals.validated as { body: z.infer<typeof EmailVerifyBody> };
+      sendData(res, toSessionView(await deps.auth.verifyEmail(body.email, body.code)));
+    },
+  );
 
   router.post(
     '/auth/:provider',

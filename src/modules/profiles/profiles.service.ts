@@ -4,7 +4,7 @@ import type { Clock } from '../../lib/clock.js';
 import { AppError, ErrorCode } from '../../lib/errors.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { ageOn, formatIsoDate, fromStoredDate, parseIsoDate, toStoredDate } from './age.js';
-import type { RelationshipGoal } from './profile.model.js';
+import type { Gender, RelationshipGoal, ShowMe } from './profile.model.js';
 import {
   AGREEMENT_VERSION,
   AREAS_BY_ID,
@@ -31,6 +31,8 @@ export interface ProfileLean {
   areaLabel: string;
   bio?: string;
   goals?: string[];
+  gender?: Gender | null;
+  showMe?: ShowMe | null;
   interests?: string[];
   customInterests?: string[];
   prompt?: { questionId?: string | null; question?: string | null; answer?: string | null } | null;
@@ -47,6 +49,8 @@ export function toProfileView(p: ProfileLean, now: Date) {
     areaLabel: p.areaLabel,
     bio: p.bio ?? '',
     goals: (p.goals ?? []) as RelationshipGoal[],
+    // Shown on profiles. `showMe` is private and never part of this view.
+    gender: p.gender ?? null,
     interests: [...(p.interests ?? []), ...(p.customInterests ?? [])],
     ...(p.prompt?.question && p.prompt.answer
       ? { prompt: { question: p.prompt.question, answer: p.prompt.answer } }
@@ -62,13 +66,15 @@ export type ProfileView = ReturnType<typeof toProfileView>;
 
 /** Includes the private birth date so the age can be worked out; toProfileView never returns it. */
 export const PROFILE_FIELDS =
-  '_id displayName birthDate age areaId areaLabel bio goals interests customInterests prompt illustrationSeed isFixture';
+  '_id displayName birthDate age areaId areaLabel bio goals gender showMe interests customInterests prompt illustrationSeed isFixture';
 
 export interface ProfileInput {
   displayName: string;
   birthDate?: string | undefined;
   areaId: string;
   goals: RelationshipGoal[];
+  gender: Gender;
+  showMe: ShowMe;
   interests: string[];
   customInterests: string[];
   bio: string;
@@ -125,7 +131,7 @@ export function normaliseInterests(curatedIn: string[], customIn: string[]) {
   return { curated, custom };
 }
 
-export function createProfilesService(deps: { models: Models; clock: Clock; isProduction: boolean }) {
+export function createProfilesService(deps: { models: Models; clock: Clock; fixturesAllowed: boolean }) {
   const { models, clock } = deps;
 
   async function latestAgreement(userId: string): Promise<string | null> {
@@ -166,6 +172,8 @@ export function createProfilesService(deps: { models: Models; clock: Clock; isPr
       areaLabel: doc.areaLabel,
       bio: doc.bio ?? '',
       goals: view.goals,
+      gender: doc.gender ?? null,
+      showMe: doc.showMe ?? null,
       interests: doc.interests ?? [],
       customInterests: doc.customInterests ?? [],
       prompt:
@@ -188,7 +196,8 @@ export function createProfilesService(deps: { models: Models; clock: Clock; isPr
 
     /** Filter for profiles that may be shown to others in this environment. */
     showableFilter(): Record<string, unknown> {
-      return deps.isProduction ? { visible: true, isFixture: false } : { visible: true };
+      // FICTIONAL fixtures only in development, tests and staging mode (DEPLOY_ENV=staging).
+      return deps.fixturesAllowed ? { visible: true } : { visible: true, isFixture: false };
     },
 
     /** GET /profiles/me: the member's own full profile, including their own birth date. */
@@ -271,6 +280,8 @@ export function createProfilesService(deps: { models: Models; clock: Clock; isPr
                 areaLabel: area.label,
                 bio,
                 goals,
+                gender: input.gender,
+                showMe: input.showMe,
                 interests: curated,
                 customInterests: custom,
                 ...(prompt ? { prompt } : {}),

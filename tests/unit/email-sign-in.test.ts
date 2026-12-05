@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../../src/config/index.js';
+import {
+  codeEmail,
+  hashCode,
+  hashEmail,
+  newCode,
+  normaliseEmail,
+} from '../../src/modules/auth/email-sign-in.js';
+
+const PEPPER = 'pepper-that-is-long-enough-for-tests-0123456789';
+
+describe('email sign-in helpers', () => {
+  it('normalises case and spaces but keeps dots and plus tags', () => {
+    expect(normaliseEmail('  Ada.Test+x@Example.COM ')).toBe('ada.test+x@example.com');
+  });
+
+  it('hashes addresses and codes with the pepper, never storing either', () => {
+    const a = hashEmail(PEPPER, 'ada@example.com');
+    expect(a).not.toContain('ada');
+    expect(hashEmail(PEPPER, 'ada@example.com')).toBe(a);
+    expect(hashEmail('another-pepper-another-pepper-another', 'ada@example.com')).not.toBe(a);
+    expect(hashCode(PEPPER, a, '123456')).not.toBe(hashCode(PEPPER, a, '123457'));
+  });
+
+  it('makes 6-digit codes, zero-padded', () => {
+    for (let i = 0; i < 200; i++) expect(newCode()).toMatch(/^\d{6}$/);
+  });
+
+  it('the email carries the code and nothing personal', () => {
+    const mail = codeEmail('042137');
+    expect(mail.text).toContain('042137');
+    expect(mail.html).not.toMatch(/<img|https?:\/\//);
+  });
+
+  it('refuses the log transport in production and half-set review credentials', () => {
+    const base = { NODE_ENV: 'development', MONGODB_URI: 'mongodb://localhost:27017/x' };
+    expect(() =>
+      loadConfig({
+        ...base,
+        NODE_ENV: 'production',
+        MAIL_TRANSPORT: 'log',
+        PUBLIC_API_URL: 'https://x.example',
+        CORS_ORIGINS: 'https://x.example',
+      }),
+    ).toThrow(/MAIL_TRANSPORT/);
+    expect(() => loadConfig({ ...base, REVIEW_EMAIL: 'review@example.com' })).toThrow(/REVIEW_CODE/);
+    expect(() => loadConfig({ ...base, MAIL_TRANSPORT: 'smtp' })).toThrow(/RESEND_API_KEY/);
+    expect(loadConfig(base).mail.transport).toBe('log');
+  });
+});
+
+describe('staging mode', () => {
+  const prod = {
+    NODE_ENV: 'production',
+    MONGODB_URI: 'mongodb://localhost:27017/x',
+    PUBLIC_API_URL: 'https://x.example',
+    CORS_ORIGINS: 'https://x.example',
+  };
+  it('allows fixtures in development, tests and staging mode only; a missing DEPLOY_ENV means production', () => {
+    expect(
+      loadConfig({ NODE_ENV: 'development', MONGODB_URI: 'mongodb://localhost:27017/x' }).fixturesAllowed,
+    ).toBe(true);
+    expect(loadConfig(prod).deployEnv).toBe('production');
+    expect(loadConfig(prod).fixturesAllowed).toBe(false);
+    expect(loadConfig({ ...prod, DEPLOY_ENV: 'staging' }).fixturesAllowed).toBe(true);
+  });
+});
