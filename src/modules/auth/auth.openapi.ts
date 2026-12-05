@@ -36,41 +36,83 @@ export function registerAuthDocs(registry: OpenAPIRegistry) {
       503: errorResponse('Sign-in is not configured or the provider is unreachable.'),
     },
   });
+  const emailSchema = z.string().openapi({ format: 'email' });
+  const passwordSchema = z
+    .string()
+    .min(10)
+    .max(128)
+    .openapi({ description: '10–128 characters. Not trimmed. Stored only as a bcrypt hash.' });
+  const codeSchema = z.string().openapi({ pattern: '^[0-9]{6}$' });
+  const accepted = { description: 'Accepted', ...json(dataEnvelope(z.object({ sent: z.literal(true) }))) };
+  const mailOff = errorResponse(
+    'FEATURE_DISABLED (email accounts off) or SERVICE_UNAVAILABLE (email could not be sent).',
+  );
   registry.registerPath({
     method: 'post',
-    path: '/api/v1/auth/email/start',
+    path: '/api/v1/auth/email/signup',
     tags: ['Auth'],
-    summary: 'Email a 6-digit sign-in code',
+    summary: 'Start an email account',
     description:
-      'Always 202 with the same body, whether or not the address has an account. Past 3 codes in 15 minutes or 10 in an hour for one address, nothing more is sent (still 202). A new code replaces the previous one; codes last 10 minutes.',
-    request: { body: json(z.object({ email: z.string().openapi({ format: 'email' }) })) },
+      'Always 202 with the same body. A new address gets a 6-digit code (10 minutes) to confirm; an address that already has an account gets an email saying so instead. Nothing is created until /signup/confirm. Per-address send limits apply silently.',
+    request: { body: json(z.object({ email: emailSchema, password: passwordSchema })) },
     responses: {
-      202: { description: 'Accepted', ...json(dataEnvelope(z.object({ sent: z.literal(true) }))) },
+      202: accepted,
       400: errorResponse('VALIDATION_ERROR.'),
-      429: errorResponse('RATE_LIMITED (per IP).'),
-      503: errorResponse(
-        'FEATURE_DISABLED (email sign-in off) or SERVICE_UNAVAILABLE (email could not be sent).',
-      ),
+      429: errorResponse('RATE_LIMITED.'),
+      503: mailOff,
     },
   });
   registry.registerPath({
     method: 'post',
-    path: '/api/v1/auth/email/verify',
+    path: '/api/v1/auth/email/signup/confirm',
     tags: ['Auth'],
-    summary: 'Sign in with an email code',
-    description:
-      'Single use. Five wrong tries end the code (429 CODE_ATTEMPTS). The first success creates the account. Same session as the provider sign-in.',
-    request: {
-      body: json(
-        z.object({
-          email: z.string().openapi({ format: 'email' }),
-          code: z.string().openapi({ pattern: '^[0-9]{6}$' }),
-        }),
-      ),
-    },
+    summary: 'Confirm the code and create the account',
+    request: { body: json(z.object({ email: emailSchema, code: codeSchema })) },
     responses: {
       200: { description: 'Session', ...json(dataEnvelope(SessionSchema)) },
       400: errorResponse('INVALID_CODE (wrong, expired or used) or VALIDATION_ERROR.'),
+      429: errorResponse('CODE_ATTEMPTS (5 wrong tries) or RATE_LIMITED.'),
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/email/signin',
+    tags: ['Auth'],
+    summary: 'Sign in with email and password',
+    description:
+      'A wrong password and an unknown address give the same 401. After 10 wrong passwords for one address in 15 minutes, 429 TOO_MANY_ATTEMPTS for that address. A fresh sign-in satisfies the recent-auth check for account deletion.',
+    request: { body: json(z.object({ email: emailSchema, password: passwordSchema })) },
+    responses: {
+      200: { description: 'Session', ...json(dataEnvelope(SessionSchema)) },
+      401: errorResponse('INVALID_CREDENTIALS.'),
+      403: errorResponse('ACCOUNT_DISABLED.'),
+      429: errorResponse('TOO_MANY_ATTEMPTS or RATE_LIMITED.'),
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/email/forgot',
+    tags: ['Auth'],
+    summary: 'Email a password reset code',
+    description: 'Always 202. A code (10 minutes) is sent only if the address has an email account.',
+    request: { body: json(z.object({ email: emailSchema })) },
+    responses: {
+      202: accepted,
+      400: errorResponse('VALIDATION_ERROR.'),
+      429: errorResponse('RATE_LIMITED.'),
+      503: mailOff,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/email/reset',
+    tags: ['Auth'],
+    summary: 'Set a new password with the reset code',
+    description: 'Ends every existing session for the account and returns a new one.',
+    request: { body: json(z.object({ email: emailSchema, code: codeSchema, password: passwordSchema })) },
+    responses: {
+      200: { description: 'Session', ...json(dataEnvelope(SessionSchema)) },
+      400: errorResponse('INVALID_CODE or VALIDATION_ERROR.'),
       403: errorResponse('ACCOUNT_DISABLED.'),
       429: errorResponse('CODE_ATTEMPTS or RATE_LIMITED.'),
     },

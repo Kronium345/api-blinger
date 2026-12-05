@@ -41,6 +41,8 @@ export interface AppConfig {
     audience: string;
     accessTokenTtlSeconds: number;
     refreshTokenTtlDays: number;
+    /** bcrypt cost for email passwords: 12, or 4 in tests for speed. */
+    bcryptCost: number;
   };
   identity: { appleAudiences: string[]; googleClientIds: string[] };
   revenueCat: {
@@ -77,7 +79,7 @@ export interface AppConfig {
     | 'REFRESH_TOKEN_PEPPER'
     | 'EXPO_ACCESS_TOKEN'
     | 'EMAIL_APP_PASSWORD'
-    | 'REVIEW_CODE'
+    | 'REVIEW_PASSWORD'
   >;
 }
 
@@ -123,6 +125,7 @@ export function buildConfig(env: Env): AppConfig {
       audience: 'blinger-app',
       accessTokenTtlSeconds: 15 * 60,
       refreshTokenTtlDays: 30,
+      bcryptCost: env.NODE_ENV === 'test' ? 4 : 12,
     },
     identity: { appleAudiences: env.APPLE_AUDIENCES, googleClientIds: env.GOOGLE_CLIENT_IDS },
     revenueCat: {
@@ -157,7 +160,7 @@ export function buildConfig(env: Env): AppConfig {
       REFRESH_TOKEN_PEPPER: refreshPepper,
       EXPO_ACCESS_TOKEN: env.EXPO_ACCESS_TOKEN,
       EMAIL_APP_PASSWORD: env.EMAIL_APP_PASSWORD,
-      REVIEW_CODE: env.REVIEW_CODE,
+      REVIEW_PASSWORD: env.REVIEW_PASSWORD,
     },
   };
 }

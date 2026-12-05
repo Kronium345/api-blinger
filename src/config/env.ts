@@ -122,14 +122,11 @@ export const envSchema = z
     // Gmail through nodemailer, as in api-oq-agile-athletes: the account and a Google app password.
     EMAIL_USER: z.preprocess(emptyToUndefined, z.email().optional()),
     EMAIL_APP_PASSWORD: optionalString,
-    // App Review account: this one address also accepts this fixed 6-digit code (no email sent).
+    // App Review account: this one address signs in with this password (no sign-up, no email sent).
     REVIEW_EMAIL: z.preprocess(emptyToUndefined, z.email().optional()),
-    REVIEW_CODE: z.preprocess(
+    REVIEW_PASSWORD: z.preprocess(
       emptyToUndefined,
-      z
-        .string()
-        .regex(/^\d{6}$/, 'must be 6 digits')
-        .optional(),
+      z.string().min(10, 'must be at least 10 characters').max(128).optional(),
     ),
   })
   .superRefine((env, ctx) => {
@@ -148,8 +145,8 @@ export const envSchema = z
     if (env.MAIL_TRANSPORT === 'gmail' && !env.EMAIL_USER) {
       issue('EMAIL_USER', 'EMAIL_USER and EMAIL_APP_PASSWORD are required when MAIL_TRANSPORT=gmail');
     }
-    if (Boolean(env.REVIEW_EMAIL) !== Boolean(env.REVIEW_CODE)) {
-      issue('REVIEW_CODE', 'REVIEW_EMAIL and REVIEW_CODE must be set together');
+    if (Boolean(env.REVIEW_EMAIL) !== Boolean(env.REVIEW_PASSWORD)) {
+      issue('REVIEW_PASSWORD', 'REVIEW_EMAIL and REVIEW_PASSWORD must be set together');
     }
     if (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'log') {
       issue('MAIL_TRANSPORT', 'must not be log in production (codes would be written to logs)');

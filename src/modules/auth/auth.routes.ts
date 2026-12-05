@@ -5,16 +5,20 @@ import { createRateLimiter } from '../../middleware/rate-limit.js';
 import { validate } from '../../middleware/validate.js';
 import type { AuthService, IssuedSession } from './auth.service.js';
 
+import { PASSWORD_MAX, PASSWORD_MIN } from './email-sign-in.js';
+
 export const SignInParams = z.strictObject({ provider: z.enum(['apple', 'google']) });
 export const SignInBody = z.strictObject({ idToken: z.string().min(10).max(8192) });
 export const RefreshBody = z.strictObject({ refreshToken: z.string().min(20).max(256) });
 // Pasted addresses often carry spaces; trim before checking the format.
 const emailField = z.string().trim().max(254).pipe(z.email());
-export const EmailStartBody = z.strictObject({ email: emailField });
-export const EmailVerifyBody = z.strictObject({
-  email: emailField,
-  code: z.string().regex(/^\d{6}$/, 'must be 6 digits'),
-});
+// Passwords are never trimmed: spaces are part of them.
+const passwordField = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
+const codeField = z.string().regex(/^\d{6}$/, 'must be 6 digits');
+export const EmailOnlyBody = z.strictObject({ email: emailField });
+export const EmailPasswordBody = z.strictObject({ email: emailField, password: passwordField });
+export const EmailCodeBody = z.strictObject({ email: emailField, code: codeField });
+export const ResetBody = z.strictObject({ email: emailField, code: codeField, password: passwordField });
 
 export function toSessionView(session: IssuedSession) {
   return {
@@ -52,23 +56,44 @@ export function authRouter(deps: {
     res.status(204).end();
   });
 
-  // Email codes: registered before /auth/:provider. Same answer for every address (no enumeration).
-  router.post('/auth/email/start', limiter, validate({ body: EmailStartBody }), async (_req, res) => {
-    const { body } = res.locals.validated as { body: z.infer<typeof EmailStartBody> };
-    await deps.auth.startEmail(body.email);
+  // Email accounts: registered before /auth/:provider. Sign-up and forgot answer the same for every
+  // address (no enumeration); sign-in failures are always INVALID_CREDENTIALS.
+  const codeLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
+  const passwordLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 30 });
+  router.post('/auth/email/signup', limiter, validate({ body: EmailPasswordBody }), async (_req, res) => {
+    const { body } = res.locals.validated as { body: z.infer<typeof EmailPasswordBody> };
+    await deps.auth.signUp(body.email, body.password);
     sendData(res, { sent: true }, { status: 202 });
   });
-  const verifyLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
   router.post(
-    '/auth/email/verify',
+    '/auth/email/signup/confirm',
     limiter,
-    verifyLimiter,
-    validate({ body: EmailVerifyBody }),
+    codeLimiter,
+    validate({ body: EmailCodeBody }),
     async (_req, res) => {
-      const { body } = res.locals.validated as { body: z.infer<typeof EmailVerifyBody> };
-      sendData(res, toSessionView(await deps.auth.verifyEmail(body.email, body.code)));
+      const { body } = res.locals.validated as { body: z.infer<typeof EmailCodeBody> };
+      sendData(res, toSessionView(await deps.auth.confirmSignUp(body.email, body.code)));
     },
   );
+  router.post(
+    '/auth/email/signin',
+    limiter,
+    passwordLimiter,
+    validate({ body: EmailPasswordBody }),
+    async (_req, res) => {
+      const { body } = res.locals.validated as { body: z.infer<typeof EmailPasswordBody> };
+      sendData(res, toSessionView(await deps.auth.signInWithPassword(body.email, body.password)));
+    },
+  );
+  router.post('/auth/email/forgot', limiter, validate({ body: EmailOnlyBody }), async (_req, res) => {
+    const { body } = res.locals.validated as { body: z.infer<typeof EmailOnlyBody> };
+    await deps.auth.forgotPassword(body.email);
+    sendData(res, { sent: true }, { status: 202 });
+  });
+  router.post('/auth/email/reset', limiter, codeLimiter, validate({ body: ResetBody }), async (_req, res) => {
+    const { body } = res.locals.validated as { body: z.infer<typeof ResetBody> };
+    sendData(res, toSessionView(await deps.auth.resetPassword(body.email, body.code, body.password)));
+  });
 
   router.post(
     '/auth/:provider',

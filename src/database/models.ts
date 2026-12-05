@@ -5,7 +5,7 @@ import { refreshSessionSchema } from '../modules/auth/refresh-session.model.js';
 import { icebreakerResponseSchema } from '../modules/matches/icebreaker.model.js';
 import { messageSchema } from '../modules/matches/message.model.js';
 import { photoSchema } from '../modules/photos/photo.model.js';
-import { emailCodeSchema, emailSendSchema } from '../modules/auth/email-code.model.js';
+import { emailCodeSchema, emailSendSchema, emailFailureSchema } from '../modules/auth/email-code.model.js';
 import { decisionSchema, matchSchema } from '../modules/matching/matching.model.js';
 import { agreementSchema, profileSchema } from '../modules/profiles/profile.model.js';
 import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
@@ -42,6 +42,7 @@ function register(connection: Connection) {
     Message: connection.model('Message', messageSchema, 'messages'),
     EmailCode: connection.model('EmailCode', emailCodeSchema, 'email_codes'),
     EmailSend: connection.model('EmailSend', emailSendSchema, 'email_sends'),
+    EmailFailure: connection.model('EmailFailure', emailFailureSchema, 'email_failures'),
     // Photo metadata; the image bytes are in the GridFS bucket `photos` (photo-storage.ts).
     Photo: connection.model('Photo', photoSchema, 'photo_records'),
     Block: connection.model('Block', blockSchema, 'blocks'),

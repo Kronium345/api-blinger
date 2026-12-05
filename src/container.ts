@@ -215,7 +215,8 @@ export function createServices(deps: {
     clock,
     logger,
     mailer: deps.mailer !== undefined ? deps.mailer : mailerFor(config, logger),
-    review: { email: config.mail.reviewEmail, code: config.secrets.REVIEW_CODE },
+    review: { email: config.mail.reviewEmail, password: config.secrets.REVIEW_PASSWORD },
+    bcryptCost: config.sessions.bcryptCost,
   });
   const subscriptions = createSubscriptionsService({
     models,

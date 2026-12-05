@@ -15,6 +15,8 @@ export const userSchema = new Schema(
     providerIssuer: { type: String, required: true, select: false },
     providerSubject: { type: String, required: true, select: false },
     verifiedEmail: { type: String, select: false },
+    /** Email accounts only: bcrypt hash. Never selected by default, logged or returned. */
+    passwordHash: { type: String, select: false },
     billingId: { type: String, required: true, unique: true, default: () => randomUUID() },
     status: { type: String, enum: USER_STATUSES, required: true, default: 'pending' },
     roles: { type: [String], default: [] },

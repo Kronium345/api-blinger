@@ -199,7 +199,7 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
             providerSubject: `deleted:${userId}`,
             roles: [],
           },
-          $unset: { verifiedEmail: 1, adultEligibility: 1 },
+          $unset: { verifiedEmail: 1, passwordHash: 1, adultEligibility: 1 },
         },
       );
     },

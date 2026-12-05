@@ -52,10 +52,10 @@ services:
         sync: false
       - key: EMAIL_APP_PASSWORD
         sync: false
-      # App Review account: this address also accepts this fixed 6-digit code. Rotate after each review.
+      # App Review account: this address signs in with this password (10+ characters). Rotate after review.
       - key: REVIEW_EMAIL
         sync: false
-      - key: REVIEW_CODE
+      - key: REVIEW_PASSWORD
         sync: false
       # Signs profile photo URLs (1-hour expiry). Changing it only makes old image URLs stop working.
       - key: PHOTO_URL_SECRET

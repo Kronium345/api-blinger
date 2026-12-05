@@ -1602,13 +1602,275 @@
         }
       }
     },
-    "/api/v1/auth/email/start": {
+    "/api/v1/auth/email/signup": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Email a 6-digit sign-in code",
-        "description": "Always 202 with the same body, whether or not the address has an account. Past 3 codes in 15 minutes or 10 in an hour for one address, nothing more is sent (still 202). A new code replaces the previous one; codes last 10 minutes.",
+        "summary": "Start an email account",
+        "description": "Always 202 with the same body. A new address gets a 6-digit code (10 minutes) to confirm; an address that already has an account gets an email saying so instead. Nothing is created until /signup/confirm. Per-address send limits apply silently.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 128,
+                    "description": "10–128 characters. Not trimmed. Stored only as a bcrypt hash."
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "sent": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "required": [
+                        "sent"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FEATURE_DISABLED (email accounts off) or SERVICE_UNAVAILABLE (email could not be sent).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/signup/confirm": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Confirm the code and create the account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_CODE (wrong, expired or used) or VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "CODE_ATTEMPTS (5 wrong tries) or RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/signin": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with email and password",
+        "description": "A wrong password and an unknown address give the same 401. After 10 wrong passwords for one address in 15 minutes, 429 TOO_MANY_ATTEMPTS for that address. A fresh sign-in satisfies the recent-auth check for account deletion.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 128,
+                    "description": "10–128 characters. Not trimmed. Stored only as a bcrypt hash."
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "TOO_MANY_ATTEMPTS or RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email/forgot": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Email a password reset code",
+        "description": "Always 202. A code (10 minutes) is sent only if the address has an email account.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1672,7 +1934,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED (per IP).",
+            "description": "RATE_LIMITED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1682,7 +1944,7 @@
             }
           },
           "503": {
-            "description": "FEATURE_DISABLED (email sign-in off) or SERVICE_UNAVAILABLE (email could not be sent).",
+            "description": "FEATURE_DISABLED (email accounts off) or SERVICE_UNAVAILABLE (email could not be sent).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1694,13 +1956,13 @@
         }
       }
     },
-    "/api/v1/auth/email/verify": {
+    "/api/v1/auth/email/reset": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Sign in with an email code",
-        "description": "Single use. Five wrong tries end the code (429 CODE_ATTEMPTS). The first success creates the account. Same session as the provider sign-in.",
+        "summary": "Set a new password with the reset code",
+        "description": "Ends every existing session for the account and returns a new one.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1714,11 +1976,18 @@
                   "code": {
                     "type": "string",
                     "pattern": "^[0-9]{6}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 128,
+                    "description": "10–128 characters. Not trimmed. Stored only as a bcrypt hash."
                   }
                 },
                 "required": [
                   "email",
-                  "code"
+                  "code",
+                  "password"
                 ]
               }
             }
@@ -1748,7 +2017,7 @@
             }
           },
           "400": {
-            "description": "INVALID_CODE (wrong, expired or used) or VALIDATION_ERROR.",
+            "description": "INVALID_CODE or VALIDATION_ERROR.",
             "content": {
               "application/json": {
                 "schema": {

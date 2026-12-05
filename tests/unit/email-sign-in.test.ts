@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/index.js';
 import {
+  alreadyRegisteredEmail,
+  checkPassword,
   codeEmail,
   hashCode,
+  hashPassword,
   hashEmail,
   newCode,
   normaliseEmail,
@@ -27,10 +30,20 @@ describe('email sign-in helpers', () => {
     for (let i = 0; i < 200; i++) expect(newCode()).toMatch(/^\d{6}$/);
   });
 
-  it('the email carries the code and nothing personal', () => {
-    const mail = codeEmail('042137');
+  it('the emails carry the code and nothing personal', () => {
+    const mail = codeEmail('signup', '042137');
     expect(mail.text).toContain('042137');
     expect(mail.html).not.toMatch(/<img|https?:\/\//);
+    expect(codeEmail('reset', '1').subject).toMatch(/Reset/);
+    expect(alreadyRegisteredEmail().text).not.toMatch(/\d{6}/);
+  });
+
+  it('hashes passwords one way and checks them; no account never matches', async () => {
+    const hash = await hashPassword(' a long passphrase ', 4);
+    expect(hash).not.toContain('passphrase');
+    expect(await checkPassword(' a long passphrase ', hash)).toBe(true);
+    expect(await checkPassword('a long passphrase', hash)).toBe(false);
+    expect(await checkPassword(' a long passphrase ', null)).toBe(false);
   });
 
   it('refuses the log transport in production and half-set review credentials', () => {
@@ -44,7 +57,7 @@ describe('email sign-in helpers', () => {
         CORS_ORIGINS: 'https://x.example',
       }),
     ).toThrow(/MAIL_TRANSPORT/);
-    expect(() => loadConfig({ ...base, REVIEW_EMAIL: 'review@example.com' })).toThrow(/REVIEW_CODE/);
+    expect(() => loadConfig({ ...base, REVIEW_EMAIL: 'review@example.com' })).toThrow(/REVIEW_PASSWORD/);
     expect(() => loadConfig({ ...base, MAIL_TRANSPORT: 'gmail' })).toThrow(/EMAIL_USER/);
     expect(() => loadConfig({ ...base, EMAIL_USER: 'blinger@example.com' })).toThrow(/EMAIL_APP_PASSWORD/);
     expect(loadConfig(base).mail.transport).toBe('log');
