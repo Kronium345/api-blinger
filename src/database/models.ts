@@ -6,7 +6,13 @@ import { icebreakerResponseSchema } from '../modules/matches/icebreaker.model.js
 import { messageSchema } from '../modules/matches/message.model.js';
 import { photoSchema } from '../modules/photos/photo.model.js';
 import { emailCodeSchema, emailSendSchema, emailFailureSchema } from '../modules/auth/email-code.model.js';
-import { decisionSchema, matchSchema } from '../modules/matching/matching.model.js';
+import {
+  appSettingSchema,
+  decisionSchema,
+  ghostingReviewSchema,
+  matchLapseSchema,
+  matchSchema,
+} from '../modules/matching/matching.model.js';
 import { agreementSchema, profileSchema } from '../modules/profiles/profile.model.js';
 import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
 import { subscriptionSchema } from '../modules/subscriptions/subscription.model.js';
@@ -40,6 +46,9 @@ function register(connection: Connection) {
       'icebreaker_responses',
     ),
     Message: connection.model('Message', messageSchema, 'messages'),
+    MatchLapse: connection.model('MatchLapse', matchLapseSchema, 'match_lapses'),
+    GhostingReview: connection.model('GhostingReview', ghostingReviewSchema, 'ghosting_reviews'),
+    AppSetting: connection.model('AppSetting', appSettingSchema, 'app_settings'),
     EmailCode: connection.model('EmailCode', emailCodeSchema, 'email_codes'),
     EmailSend: connection.model('EmailSend', emailSendSchema, 'email_sends'),
     EmailFailure: connection.model('EmailFailure', emailFailureSchema, 'email_failures'),

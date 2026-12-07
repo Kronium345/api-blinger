@@ -1,4 +1,4 @@
-import type { Connection } from 'mongoose';
+import { trusted, type Connection } from 'mongoose';
 import type { AppConfig } from './config/index.js';
 import type { DatabaseHealth } from './database/mongo.js';
 import { createModels, type Models } from './database/models.js';
@@ -38,6 +38,7 @@ import {
   type SubscriptionsService,
 } from './modules/subscriptions/subscriptions.service.js';
 import { createConsentService, type ConsentService } from './modules/consent/consent.service.js';
+import { createMatchExpiry, type MatchExpiry } from './modules/matches/match-expiry.js';
 import { createMatchesService, type MatchesService } from './modules/matches/matches.service.js';
 import { createGridFsPhotoStorage } from './modules/photos/photo-storage.js';
 import { createYuNetFaceCounter, type FaceCounter } from './modules/photos/face-counter.js';
@@ -79,6 +80,7 @@ export interface Services {
   consent: ConsentService;
   matching: MatchingService;
   matches: MatchesService;
+  expiry: MatchExpiry;
   photos: PhotosService;
   safety: SafetyService;
   ai: AiService;
@@ -249,8 +251,31 @@ export function createServices(deps: {
             })
           : null,
   });
-  const matching = createMatchingService({ models, profiles, subscriptions, usage, logger, clock, photos });
-  const matches = createMatchesService({ models, profiles, clock, photos });
+  const expiry = createMatchExpiry({
+    models,
+    clock,
+    rules: config.matches,
+    logger,
+    visibleIds: async (ids) =>
+      new Set(
+        (
+          await models.Profile.find({ ...profiles.showableFilter(), _id: trusted({ $in: ids }) }, '_id').lean<
+            { _id: string }[]
+          >()
+        ).map((p) => p._id),
+      ),
+  });
+  const matching = createMatchingService({
+    models,
+    profiles,
+    subscriptions,
+    usage,
+    logger,
+    clock,
+    photos,
+    expiry,
+  });
+  const matches = createMatchesService({ models, profiles, clock, photos, expiry });
   const safety = createSafetyService({ models, clock, logger, photos });
   const ai = createAiService({
     provider: providers.ai,
@@ -296,6 +321,7 @@ export function createServices(deps: {
     consent,
     matching,
     matches,
+    expiry,
     photos,
     safety,
     ai,

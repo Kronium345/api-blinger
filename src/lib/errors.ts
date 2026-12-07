@@ -47,6 +47,8 @@ export const ErrorCode = {
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
+  REPLY_FIRST: 'REPLY_FIRST',
+  LIKES_PAUSED: 'LIKES_PAUSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

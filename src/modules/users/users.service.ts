@@ -174,6 +174,8 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
       await models.Consent.deleteMany({ userId });
       await models.Decision.deleteMany({ $or: [{ actorId: userId }, { targetId: userId }] });
       await models.Block.deleteMany({ $or: [{ blockerId: userId }, { blockedId: userId }] });
+      await models.MatchLapse.deleteMany({ memberId: userId });
+      await models.GhostingReview.deleteOne({ _id: userId });
       const active = await models.Match.find(
         { $or: [{ userA: userId }, { userB: userId }], endedAt: null },
         '_id',

@@ -63,6 +63,11 @@ services:
       # Main photo must show exactly one clear face (YuNet model in models/, runs in this service).
       - key: FACE_CHECK
         value: 'on'
+      # Match expiry (plan 13). The rollout grace is recorded by the server itself on first start.
+      - key: MATCH_FIRST_MESSAGE_HOURS
+        value: '48'
+      - key: MATCH_INACTIVE_HOURS
+        value: '96'
       # Accepted ID-token audiences: the iOS bundle ID for Apple; the Google OAuth web client ID(s).
       - key: APPLE_AUDIENCES
         value: com.kronium.blinger

@@ -56,6 +56,8 @@ async function main(): Promise<void> {
     clock: systemClock,
     logger,
   });
+  // Records when match expiry first ran on this database (plan 13: rollout grace, no env var needed).
+  await services.expiry.start();
   const app = createApp({ config, logger, clock: systemClock, database, providers, services, runtime });
   // Durable background jobs (webhook reconciliation, account deletion, quota lease recovery).
   services.worker.start();

@@ -99,6 +99,16 @@ export const envSchema = z
     // then `unchecked` and any photo can be the main one.
     FACE_CHECK: z.enum(['on', 'off']).default('on'),
 
+    // Match expiry (plan 13): hours to send a first message, and hours of silence after the last
+    // message. Fractions are allowed so a local test can use minutes. Deadlines never start before the
+    // rollout, which the server records itself (app_settings); MATCH_EXPIRY_STARTS_AT only overrides it.
+    MATCH_FIRST_MESSAGE_HOURS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().positive().max(720).default(48),
+    ),
+    MATCH_INACTIVE_HOURS: z.preprocess(emptyToUndefined, z.coerce.number().positive().max(720).default(96)),
+    MATCH_EXPIRY_STARTS_AT: z.preprocess(emptyToUndefined, z.iso.datetime().optional()),
+
     // RevenueCat (server-side only)
     REVENUECAT_SECRET_API_KEY: optionalString,
     REVENUECAT_WEBHOOK_AUTH: optionalString,

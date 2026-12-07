@@ -31,8 +31,43 @@ const MatchSummarySchema = z
     unread: z
       .boolean()
       .openapi({ description: 'The latest message is from them and you have not opened the chat since.' }),
+    expiresAt: z.string().openapi({
+      description:
+        'When the match ends for both unless someone writes: 48 hours after matching with no messages, 96 hours after the last message (configurable).',
+    }),
+    turn: z.enum(['mine', 'theirs', 'either']).openapi({
+      description:
+        "Whose move: 'either' when nobody has written, otherwise whoever didn't send the last message.",
+    }),
   })
   .openapi('MatchSummary');
+
+const ClosedNoticeSchema = z.object({ id: z.string(), closedAt: z.string() }).openapi('ClosedNotice', {
+  description:
+    'A match the other member closed kindly, shown for 24 hours with fixed text; no name, photo or reply.',
+});
+
+const MatchHabitsSchema = z
+  .object({
+    waiting: z
+      .number()
+      .int()
+      .openapi({ description: 'Active matches waiting on you (your turn, or nobody has written).' }),
+    cap: z.number().int().openapi({ description: 'Likes are refused (REPLY_FIRST) while waiting ≥ cap.' }),
+    lapses30d: z
+      .number()
+      .int()
+      .openapi({ description: 'Matches that ended on your turn in the last 30 days.' }),
+    level: z.number().int().min(0).max(5).openapi({
+      description:
+        '0 none, 1 warning, 2 lower cap, 3 likes paused a day, 4 likes paused a week, 5 flagged for review by a person.',
+    }),
+    likesPausedUntil: z.string().nullable(),
+    next: z.object({ level: z.number().int(), lapses: z.number().int() }).nullable(),
+    firstMessageHours: z.number(),
+    inactiveHours: z.number(),
+  })
+  .openapi('MatchHabits');
 
 const MessageSchema = z
   .object({
@@ -50,6 +85,14 @@ const MatchDetailSchema = z
     matchedAt: z.string(),
     profile: ProfileSchema,
     icebreaker: IcebreakerSchema,
+    expiresAt: z.string().openapi({
+      description:
+        'When the match ends for both unless someone writes: 48 hours after matching with no messages, 96 hours after the last message (configurable).',
+    }),
+    turn: z.enum(['mine', 'theirs', 'either']).openapi({
+      description:
+        "Whose move: 'either' when nobody has written, otherwise whoever didn't send the last message.",
+    }),
   })
   .openapi('MatchDetail');
 
@@ -64,14 +107,20 @@ export function registerMatchesDocs(registry: OpenAPIRegistry) {
     tags: ['Matches'],
     summary: 'Your active matches',
     description:
-      'Most recent activity (latest message, else when you matched) first, up to 30 a page. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED). Limited per member (90 a minute with the other chat reads).',
+      'Most recent activity (latest message, else when you matched) first, up to 30 a page. Matches past their deadline end (for both) before the list is read. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED). Limited per member (90 a minute with the other chat reads).',
     security: bearer,
     request: { query: z.object({ cursor: z.string().optional() }) },
     responses: {
       200: {
         description: 'Page',
         ...json(
-          dataEnvelope(z.object({ items: z.array(MatchSummarySchema), nextCursor: z.string().nullable() })),
+          dataEnvelope(
+            z.object({
+              items: z.array(MatchSummarySchema),
+              nextCursor: z.string().nullable(),
+              closedNotices: z.array(ClosedNoticeSchema).openapi({ description: 'First page only.' }),
+            }),
+          ),
         ),
       },
       409: errorResponse('PROFILE_REQUIRED: finish onboarding first.'),
@@ -169,5 +218,30 @@ export function registerMatchesDocs(registry: OpenAPIRegistry) {
     parameters: [idempotencyHeader],
     request: { params: matchId },
     responses: { 204: { description: 'Unmatched' }, 404: notFound, ...authErrors },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/matches/{matchId}/close',
+    tags: ['Matches'],
+    summary: 'Close kindly',
+    description:
+      'Ends the match for both like unmatch and never counts as a lapse. The other member sees a fixed, kind notice in their Matches list for 24 hours (no name, photo or reply). Idempotent.',
+    security: bearer,
+    parameters: [idempotencyHeader],
+    request: { params: matchId },
+    responses: { 204: { description: 'Closed' }, 404: notFound, ...authErrors },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/matches/habits',
+    tags: ['Matches'],
+    summary: 'Your matches waiting on you, lapses and limits',
+    description:
+      'Only ever about you. A lapse is a match that ended on its own while it was your turn (or, with no messages, for both). Lapses are kept 30 days and used only for these limits: 3 → warning, 5 → cap 2, 7 → likes paused 24 h, 10 → 7 days, 12 → flagged for review by a person. Chat and existing matches are never limited.',
+    security: bearer,
+    responses: {
+      200: { description: 'Your state', ...json(dataEnvelope(MatchHabitsSchema)) },
+      ...authErrors,
+    },
   });
 }

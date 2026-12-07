@@ -1234,6 +1234,19 @@
           "unread": {
             "type": "boolean",
             "description": "The latest message is from them and you have not opened the chat since."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When the match ends for both unless someone writes: 48 hours after matching with no messages, 96 hours after the last message (configurable)."
+          },
+          "turn": {
+            "type": "string",
+            "enum": [
+              "mine",
+              "theirs",
+              "either"
+            ],
+            "description": "Whose move: 'either' when nobody has written, otherwise whoever didn't send the last message."
           }
         },
         "required": [
@@ -1242,8 +1255,26 @@
           "profile",
           "icebreaker",
           "lastMessage",
-          "unread"
+          "unread",
+          "expiresAt",
+          "turn"
         ]
+      },
+      "ClosedNotice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "closedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "closedAt"
+        ],
+        "description": "A match the other member closed kindly, shown for 24 hours with fixed text; no name, photo or reply."
       },
       "Message": {
         "type": "object",
@@ -1290,13 +1321,28 @@
           },
           "icebreaker": {
             "$ref": "#/components/schemas/Icebreaker"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When the match ends for both unless someone writes: 48 hours after matching with no messages, 96 hours after the last message (configurable)."
+          },
+          "turn": {
+            "type": "string",
+            "enum": [
+              "mine",
+              "theirs",
+              "either"
+            ],
+            "description": "Whose move: 'either' when nobody has written, otherwise whoever didn't send the last message."
           }
         },
         "required": [
           "matchId",
           "matchedAt",
           "profile",
-          "icebreaker"
+          "icebreaker",
+          "expiresAt",
+          "turn"
         ]
       },
       "Icebreaker": {
@@ -1332,6 +1378,69 @@
           "myAnswer",
           "theyAnswered",
           "theirAnswer"
+        ]
+      },
+      "MatchHabits": {
+        "type": "object",
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "description": "Active matches waiting on you (your turn, or nobody has written)."
+          },
+          "cap": {
+            "type": "integer",
+            "description": "Likes are refused (REPLY_FIRST) while waiting ≥ cap."
+          },
+          "lapses30d": {
+            "type": "integer",
+            "description": "Matches that ended on your turn in the last 30 days."
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "0 none, 1 warning, 2 lower cap, 3 likes paused a day, 4 likes paused a week, 5 flagged for review by a person."
+          },
+          "likesPausedUntil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "level": {
+                "type": "integer"
+              },
+              "lapses": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "level",
+              "lapses"
+            ]
+          },
+          "firstMessageHours": {
+            "type": "number"
+          },
+          "inactiveHours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "waiting",
+          "cap",
+          "lapses30d",
+          "level",
+          "likesPausedUntil",
+          "next",
+          "firstMessageHours",
+          "inactiveHours"
         ]
       },
       "MyPhoto": {
@@ -3496,7 +3605,7 @@
             }
           },
           "409": {
-            "description": "Already decided differently, REQUEST_IN_PROGRESS, or PROFILE_REQUIRED.",
+            "description": "Already decided differently, REQUEST_IN_PROGRESS, PROFILE_REQUIRED, or REPLY_FIRST (likes only; details: waiting, cap).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3506,7 +3615,7 @@
             }
           },
           "429": {
-            "description": "QUOTA_EXCEEDED (details: feature, window, limit, resetAt) or rate limited.",
+            "description": "QUOTA_EXCEEDED (details: feature, window, limit, resetAt), LIKES_PAUSED (likes only; details: until, lapses) or rate limited.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3708,7 +3817,7 @@
           "Matches"
         ],
         "summary": "Your active matches",
-        "description": "Most recent activity (latest message, else when you matched) first, up to 30 a page. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED). Limited per member (90 a minute with the other chat reads).",
+        "description": "Most recent activity (latest message, else when you matched) first, up to 30 a page. Matches past their deadline end (for both) before the list is read. Free for everyone. Needs a finished profile (409 PROFILE_REQUIRED). Limited per member (90 a minute with the other chat reads).",
         "security": [
           {
             "bearerAuth": []
@@ -3746,11 +3855,19 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "closedNotices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ClosedNotice"
+                          },
+                          "description": "First page only."
                         }
                       },
                       "required": [
                         "items",
-                        "nextCursor"
+                        "nextCursor",
+                        "closedNotices"
                       ]
                     },
                     "meta": {
@@ -4404,6 +4521,154 @@
           },
           "404": {
             "description": "NOT_FOUND: not your match, ended, or blocked (indistinguishable on purpose).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/{matchId}/close": {
+      "post": {
+        "tags": [
+          "Matches"
+        ],
+        "summary": "Close kindly",
+        "description": "Ends the match for both like unmatch and never counts as a lapse. The other member sees a fixed, kind notice in their Matches list for 24 hours (no name, photo or reply). Idempotent.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Client-generated key (8-128 chars). Retrying with the same key and body replays the result without using allowance again.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "matchId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Closed"
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: not your match, ended, or blocked (indistinguishable on purpose).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/habits": {
+      "get": {
+        "tags": [
+          "Matches"
+        ],
+        "summary": "Your matches waiting on you, lapses and limits",
+        "description": "Only ever about you. A lapse is a match that ended on its own while it was your turn (or, with no messages, for both). Lapses are kept 30 days and used only for these limits: 3 → warning, 5 → cap 2, 7 → likes paused 24 h, 10 → 7 days, 12 → flagged for review by a person. Chat and existing matches are never limited.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Your state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MatchHabits"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
             "content": {
               "application/json": {
                 "schema": {

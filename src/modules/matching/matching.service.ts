@@ -18,6 +18,7 @@ import type { Gender, ShowMe } from '../profiles/profile.model.js';
 import { audienceFor } from './audience.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { canonicalPair } from './matching.model.js';
+import type { MatchExpiry } from '../matches/match-expiry.js';
 
 export type DecisionAction = 'like' | 'pass';
 export interface DecisionResult {
@@ -49,8 +50,10 @@ export function createMatchingService(deps: {
   logger: Logger;
   clock: Clock;
   photos: PhotosService;
+  /** Plan 13: likes are refused when paused or when too many matches wait on the member. */
+  expiry: Pick<MatchExpiry, 'assertCanLike'>;
 }) {
-  const { models, profiles, subscriptions, usage, clock, photos } = deps;
+  const { models, profiles, subscriptions, usage, clock, photos, expiry } = deps;
 
   /** Everyone this member must not see: themself and blocks in either direction. */
   async function blockedIds(userId: string): Promise<string[]> {
@@ -196,6 +199,8 @@ export function createMatchingService(deps: {
         return { matched: false, matchId: null };
       }
 
+      // Before the quota, so a refused like never uses one.
+      await expiry.assertCanLike(user.id);
       const reserved = await usage.reserve({
         user,
         feature: 'likes',

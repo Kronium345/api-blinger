@@ -3,6 +3,30 @@ import { parseEnv, type Env } from './env.js';
 
 export { ConfigError, parseEnv, type Env } from './env.js';
 
+const HOUR_MS = 60 * 60 * 1000;
+
+export interface MatchRules {
+  firstMessageMs: number;
+  inactiveMs: number;
+  /** Deadlines never start before this (the rollout); null = no grace. */
+  expiryStartsAt: Date | null;
+  /** Matches waiting on a member before likes are refused. */
+  cap: number;
+  /** The lower cap from `ladder.reducedCapAt` lapses. */
+  reducedCap: number;
+  /** Lapses are counted over this window (also the records' TTL). */
+  lapseWindowMs: number;
+  ladder: { warnAt: number; reducedCapAt: number; pauseDayAt: number; pauseWeekAt: number; reviewAt: number };
+}
+
+/** Plan 13's levels (owner's decision 2026-12-07); constants, not env, so they change with a review. */
+export const MATCH_LADDER = {
+  cap: 3,
+  reducedCap: 2,
+  lapseWindowMs: 30 * 24 * HOUR_MS,
+  ladder: { warnAt: 3, reducedCapAt: 5, pauseDayAt: 7, pauseWeekAt: 10, reviewAt: 12 },
+} as const;
+
 /** Typed, derived application configuration. Built from a validated Env only. */
 export interface AppConfig {
   env: Env['NODE_ENV'];
@@ -69,6 +93,8 @@ export interface AppConfig {
     /** Main photo face check: on/off, and the thresholds (tuned with `npm run faces:eval`). */
     faceCheck: { enabled: boolean; minScore: number; minArea: number };
   };
+  /** Match expiry, the unanswered-match cap and the repeated-ghosting ladder (plan 13). */
+  matches: MatchRules;
   /** The raw validated env, for adapters that need a secret. Never log this object. */
   secrets: Pick<
     Env,
@@ -152,6 +178,12 @@ export function buildConfig(env: Env): AppConfig {
       defaultStatus: env.PHOTO_DEFAULT_STATUS,
       urlTtlSeconds: 60 * 60,
       faceCheck: { enabled: env.FACE_CHECK === 'on', minScore: 0.8, minArea: 0.03 },
+    },
+    matches: {
+      firstMessageMs: env.MATCH_FIRST_MESSAGE_HOURS * HOUR_MS,
+      inactiveMs: env.MATCH_INACTIVE_HOURS * HOUR_MS,
+      expiryStartsAt: env.MATCH_EXPIRY_STARTS_AT ? new Date(env.MATCH_EXPIRY_STARTS_AT) : null,
+      ...MATCH_LADDER,
     },
     secrets: {
       REVENUECAT_SECRET_API_KEY: env.REVENUECAT_SECRET_API_KEY,

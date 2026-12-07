@@ -14,6 +14,7 @@ import type { PhotosService } from '../photos/photos.service.js';
 import type { CurrentUser } from '../users/users.service.js';
 import { ICEBREAKER_ANSWER_MAX, ICEBREAKER_BY_ID, promptIdFor } from './icebreaker-prompts.js';
 import { MESSAGE_MAX } from './message.model.js';
+import { turnOf, type MatchExpiry, type Turn } from './match-expiry.js';
 
 export const MATCHES_PAGE = 30;
 export const MESSAGES_PAGE = 50;
@@ -36,6 +37,9 @@ export interface LastMessageView {
 }
 
 export type IcebreakerStatus = 'your_turn' | 'waiting' | 'revealed';
+
+/** How long Close kindly's notice stays in the other member's list. */
+export const CLOSED_NOTICE_MS = 24 * 60 * 60 * 1000;
 
 export interface IcebreakerView {
   promptId: string;
@@ -142,8 +146,15 @@ export function createMatchesService(deps: {
   profiles: ProfilesService;
   clock: Clock;
   photos: PhotosService;
+  expiry: MatchExpiry;
 }) {
-  const { models, profiles, clock, photos } = deps;
+  const { models, profiles, clock, photos, expiry } = deps;
+
+  /** Plan 13: when the match ends unless someone writes, and whose move it is. */
+  const timing = (m: MatchLean, me: string): { expiresAt: string; turn: Turn } => ({
+    expiresAt: expiry.deadlineOf(m).toISOString(),
+    turn: turnOf(m, me),
+  });
 
   async function isBlockedEitherWay(a: string, b: string) {
     return (
@@ -189,6 +200,8 @@ export function createMatchesService(deps: {
       .lean<MatchLean & { readAt?: Map<string, Date> | Record<string, Date> }>()
       .then((m) => (m ? normaliseReadAt(m) : null));
     if (!match) throw gone();
+    // Past its deadline: it ends now, for both (plan 13), and looks like any other ended match.
+    if (await expiry.endIfDue(match)) throw gone();
     const otherId = other(match, user.id);
     const profile = await models.Profile.findOne(
       { _id: otherId, ...profiles.showableFilter() },
@@ -205,9 +218,39 @@ export function createMatchesService(deps: {
     return {
       matchId: match._id,
       matchedAt: match.createdAt.toISOString(),
+      ...timing(match, user.id),
       profile: (await photos.decorate([profiles.view(profile)], user.id))[0] ?? profiles.view(profile),
       icebreaker: icebreakerFor(await promptOf(match), user.id, otherId, rows),
     };
+  }
+
+  /** Unmatch and Close kindly: end it for both, quietly and for good; idempotent. */
+  async function endByMember(user: CurrentUser, matchId: string, reason: 'unmatched' | 'closed') {
+    const match = await models.Match.findOne(
+      { _id: matchId, ...memberOf(user.id) },
+      '_id userA userB endedAt',
+    ).lean<{ _id: string; userA: string; userB: string; endedAt?: Date | null }>();
+    if (!match) throw gone();
+    if (!match.endedAt) {
+      const now = clock.now();
+      const notice =
+        reason === 'closed'
+          ? {
+              closedNotice: {
+                to: other(match as MatchLean, user.id),
+                until: new Date(now.getTime() + CLOSED_NOTICE_MS),
+              },
+            }
+          : {};
+      await models.Match.updateOne(
+        { _id: matchId, endedAt: null },
+        { $set: { endedAt: now, endedReason: reason, ...notice } },
+      );
+    }
+    await Promise.all([
+      models.IcebreakerResponse.deleteMany({ matchId }),
+      models.Message.deleteMany({ matchId }),
+    ]);
   }
 
   return {
@@ -222,7 +265,10 @@ export function createMatchesService(deps: {
         icebreaker: { status: IcebreakerStatus };
         lastMessage: LastMessageView | null;
         unread: boolean;
+        expiresAt: string;
+        turn: Turn;
       }[] = [];
+      await expiry.expireDue(user.id);
       let position = after;
       let last: MatchLean | undefined;
       let more = true;
@@ -287,6 +333,7 @@ export function createMatchesService(deps: {
             icebreaker: { status: mine && theirs ? 'revealed' : mine ? 'waiting' : 'your_turn' },
             lastMessage: lastMessageView(m, user.id),
             unread: isUnread(m, user.id),
+            ...timing(m, user.id),
           });
         }
         if (last) position = { at: activityOf(last), id: last._id };
@@ -295,9 +342,20 @@ export function createMatchesService(deps: {
         items.map((i) => i.profile),
         user.id,
       );
+      // Close kindly notices (no name, photo or reply), on the first page only.
+      const closed = input.cursor
+        ? []
+        : await models.Match.find(
+            { 'closedNotice.to': user.id, 'closedNotice.until': trusted({ $gt: clock.now() }) },
+            '_id endedAt',
+          )
+            .sort({ endedAt: -1 })
+            .limit(10)
+            .lean<{ _id: string; endedAt: Date }[]>();
       return {
         items: items.map((i, index) => ({ ...i, profile: views[index] ?? i.profile })),
         nextCursor: more && last ? encodeCursor(last) : null,
+        closedNotices: closed.map((c) => ({ id: c._id, closedAt: c.endedAt.toISOString() })),
       };
     },
 
@@ -350,21 +408,20 @@ export function createMatchesService(deps: {
 
     /** POST /matches/:matchId/unmatch: ends it for both, quietly and for good. Idempotent. */
     async unmatch(user: CurrentUser, matchId: string) {
-      const match = await models.Match.findOne({ _id: matchId, ...memberOf(user.id) }, '_id endedAt').lean<{
-        _id: string;
-        endedAt?: Date | null;
-      }>();
-      if (!match) throw gone();
-      if (!match.endedAt) {
-        await models.Match.updateOne(
-          { _id: matchId, endedAt: null },
-          { $set: { endedAt: clock.now(), endedReason: 'unmatched' } },
-        );
-      }
-      await Promise.all([
-        models.IcebreakerResponse.deleteMany({ matchId }),
-        models.Message.deleteMany({ matchId }),
-      ]);
+      await endByMember(user, matchId, 'unmatched');
+    },
+
+    /**
+     * POST /matches/:matchId/close: Close kindly. Ends it for both like unmatch (never a lapse); the
+     * other member sees a fixed, kind notice for 24 hours. Idempotent.
+     */
+    async close(user: CurrentUser, matchId: string) {
+      await endByMember(user, matchId, 'closed');
+    },
+
+    /** GET /matches/habits: the caller's own cap, lapses and ladder level (plan 13). */
+    async habits(user: CurrentUser) {
+      return expiry.habits(user.id);
     },
 
     /**
@@ -493,6 +550,7 @@ export function createMatchesService(deps: {
 
     /** GET /matches/unread-count: conversations whose latest message you haven't read. */
     async unreadCount(user: CurrentUser) {
+      await expiry.expireDue(user.id);
       const candidates = await models.Match.find(
         {
           endedAt: null,

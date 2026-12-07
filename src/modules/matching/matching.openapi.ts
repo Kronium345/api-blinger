@@ -64,9 +64,13 @@ export function registerMatchingDocs(registry: OpenAPIRegistry) {
         ...json(dataEnvelope(z.object({ matched: z.boolean(), matchId: z.string().nullable() }))),
       },
       404: errorResponse('The profile is not available.'),
-      409: errorResponse('Already decided differently, REQUEST_IN_PROGRESS, or PROFILE_REQUIRED.'),
+      409: errorResponse(
+        'Already decided differently, REQUEST_IN_PROGRESS, PROFILE_REQUIRED, or REPLY_FIRST (likes only; details: waiting, cap).',
+      ),
       ...authErrors,
-      429: errorResponse('QUOTA_EXCEEDED (details: feature, window, limit, resetAt) or rate limited.'),
+      429: errorResponse(
+        'QUOTA_EXCEEDED (details: feature, window, limit, resetAt), LIKES_PAUSED (likes only; details: until, lapses) or rate limited.',
+      ),
     },
   });
   registry.registerPath({

@@ -103,6 +103,11 @@ export function matchesRouter(deps: {
     sendData(res, await deps.matches.unreadCount(getActor(res).user));
   });
 
+  // Plan 13: the caller's own cap, lapses and ladder level. Before /matches/:matchId too.
+  router.get('/matches/habits', deps.auth, requireActive, noStore, async (_req, res) => {
+    sendData(res, await deps.matches.habits(getActor(res).user));
+  });
+
   router.get(
     '/matches/:matchId/messages',
     deps.auth,
@@ -168,6 +173,19 @@ export function matchesRouter(deps: {
       requireIdempotencyKey(req);
       const { params } = res.locals.validated as Validated<z.infer<typeof MatchParams>>;
       await deps.matches.unmatch(getActor(res).user, params.matchId);
+      res.status(204).end();
+    },
+  );
+
+  router.post(
+    '/matches/:matchId/close',
+    deps.auth,
+    requireActive,
+    validate({ params: MatchParams }),
+    async (req, res) => {
+      requireIdempotencyKey(req);
+      const { params } = res.locals.validated as Validated<z.infer<typeof MatchParams>>;
+      await deps.matches.close(getActor(res).user, params.matchId);
       res.status(204).end();
     },
   );

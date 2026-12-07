@@ -30,6 +30,8 @@
     "outbox:replay": "node --env-file-if-exists=.env --import tsx scripts/outbox-replay.ts",
     "photos:hide": "node --env-file-if-exists=.env --import tsx scripts/photos-hide.ts",
     "photos:check-faces": "node --env-file-if-exists=.env --import tsx scripts/check-faces.ts",
+    "matches:expire": "node --env-file-if-exists=.env --import tsx scripts/matches-expire.ts",
+    "ghosting:flags": "node --env-file-if-exists=.env --import tsx scripts/ghosting-flags.ts",
     "faces:eval": "node --import tsx scripts/eval-faces.ts",
     "db:unseed": "node --env-file-if-exists=.env --import tsx scripts/unseed-fixtures.ts"
   },

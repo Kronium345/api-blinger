@@ -568,7 +568,8 @@ describe('matches and Break the Ice', () => {
     const M = ctx.services.models.Match;
     for (const [i, o] of others.entries()) {
       const pair = me.id < o.id ? { userA: me.id, userB: o.id } : { userA: o.id, userB: me.id };
-      const at = new Date(Date.UTC(2026, 0, 1, 0, i));
+      // Within the hour before the test clock: older matches with no messages would have expired (plan 13).
+      const at = new Date(Date.UTC(2026, 0, 15, 11, i));
       await M.collection.insertOne({
         _id: randomUUID(),
         ...pair,
