@@ -20,6 +20,7 @@ describe('provider wiring', () => {
       NODE_ENV: 'production',
       PUBLIC_API_URL: 'https://api.blinger.example',
       CORS_ORIGINS: 'https://app.blinger.example',
+      MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
     });
     const providers = createProviders(config);
     await expect(

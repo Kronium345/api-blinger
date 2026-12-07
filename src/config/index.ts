@@ -95,6 +95,15 @@ export interface AppConfig {
   };
   /** Match expiry, the unanswered-match cap and the repeated-ghosting ladder (plan 13). */
   matches: MatchRules;
+  /** Moderation and appeals (plan 14). */
+  moderation: {
+    /** HMAC key for `banned_identities`; undefined in production when unset (bans can't be finalised). */
+    hashSecret: string | undefined;
+    /** Moderation records and ban hashes are deleted this long after they're made. */
+    retentionMs: number;
+    /** Days a member has to appeal a ban before the account is deleted. */
+    banAppealDays: number;
+  };
   /** The raw validated env, for adapters that need a secret. Never log this object. */
   secrets: Pick<
     Env,
@@ -184,6 +193,13 @@ export function buildConfig(env: Env): AppConfig {
       inactiveMs: env.MATCH_INACTIVE_HOURS * HOUR_MS,
       expiryStartsAt: env.MATCH_EXPIRY_STARTS_AT ? new Date(env.MATCH_EXPIRY_STARTS_AT) : null,
       ...MATCH_LADDER,
+    },
+    moderation: {
+      // A fixed key outside production (not random per process: the CLI and the API must agree).
+      hashSecret:
+        env.MODERATION_HASH_SECRET ?? (isProduction ? undefined : 'development-only-moderation-hash-key'),
+      retentionMs: env.SAFETY_RETENTION_DAYS * 24 * HOUR_MS,
+      banAppealDays: 14,
     },
     secrets: {
       REVENUECAT_SECRET_API_KEY: env.REVENUECAT_SECRET_API_KEY,

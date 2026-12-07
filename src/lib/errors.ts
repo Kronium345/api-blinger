@@ -49,6 +49,8 @@ export const ErrorCode = {
   PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
   REPLY_FIRST: 'REPLY_FIRST',
   LIKES_PAUSED: 'LIKES_PAUSED',
+  APPEAL_EXISTS: 'APPEAL_EXISTS',
+  APPEAL_CLOSED: 'APPEAL_CLOSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

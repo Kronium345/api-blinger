@@ -1495,6 +1495,155 @@
           "width",
           "height"
         ]
+      },
+      "ModerationState": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "suspended",
+              "removal-pending"
+            ]
+          },
+          "action": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "suspend",
+                  "ban"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "fake-profile",
+                  "harassment",
+                  "inappropriate-content",
+                  "underage",
+                  "scam",
+                  "ghosting",
+                  "other"
+                ]
+              },
+              "endsAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Suspension: when it lifts (null = indefinite). Ban: when the account is deleted unless an appeal succeeds."
+              },
+              "appeal": {
+                "$ref": "#/components/schemas/AppealView"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "category",
+              "endsAt",
+              "appeal"
+            ]
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "warning",
+                    "removed",
+                    "appeal-outcome"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "fake-profile",
+                    "harassment",
+                    "inappropriate-content",
+                    "underage",
+                    "scam",
+                    "ghosting",
+                    "other"
+                  ]
+                },
+                "part": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "photo",
+                    "bio",
+                    "prompt",
+                    "custom-tags",
+                    null
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "appeal": {
+                  "$ref": "#/components/schemas/AppealView"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "category",
+                "part",
+                "createdAt",
+                "appeal"
+              ]
+            }
+          }
+        },
+        "required": [
+          "state",
+          "action",
+          "notices"
+        ]
+      },
+      "AppealView": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "upheld",
+              "overturned"
+            ]
+          },
+          "reply": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "reply"
+        ]
       }
     },
     "parameters": {}
@@ -5587,6 +5736,268 @@
           },
           "404": {
             "description": "Member not found, or the message is not theirs in an active match with you.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moderation/me": {
+      "get": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Your moderation state",
+        "description": "Suspension or pending ban, unseen warnings and removals, and appeal outcomes. Never who reported you or who decided. Available while suspended.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "State",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ModerationState"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moderation/me/notices/{id}/seen": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Dismiss a notice",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dismissed (also when already dismissed)."
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moderation/appeals": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Appeal a decision",
+        "description": "One appeal per decision, decided by a person. Available while suspended.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actionId": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "actionId",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "appealId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "appealId",
+                        "status"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such decision on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "APPEAL_EXISTS (already appealed) or APPEAL_CLOSED (the decision has ended).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_TEXT: links, handles, phone numbers or blocked words.",
             "content": {
               "application/json": {
                 "schema": {

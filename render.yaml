@@ -68,6 +68,11 @@ services:
         value: '48'
       - key: MATCH_INACTIVE_HOURS
         value: '96'
+      # Moderation (plan 14): ban hashes. Never rotate it, or past bans stop matching.
+      - key: MODERATION_HASH_SECRET
+        generateValue: true
+      - key: SAFETY_RETENTION_DAYS
+        value: '730'
       # Accepted ID-token audiences: the iOS bundle ID for Apple; the Google OAuth web client ID(s).
       - key: APPLE_AUDIENCES
         value: com.kronium.blinger

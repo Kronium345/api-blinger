@@ -8,6 +8,7 @@ const prod = {
   NODE_ENV: 'production',
   PUBLIC_API_URL: 'https://api.blinger.example',
   CORS_ORIGINS: 'https://app.blinger.example',
+  MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
 };
 
 function problems(env: Record<string, string>): string[] {
@@ -80,6 +81,8 @@ describe('config', () => {
     expect(problems({ ...prod, CORS_ORIGINS: '*' })).toEqual(
       expect.arrayContaining([expect.stringContaining('CORS_ORIGINS')]),
     );
+    const { MODERATION_HASH_SECRET: _unset, ...noHashSecret } = prod;
+    expect(problems(noHashSecret)).toEqual([expect.stringContaining('MODERATION_HASH_SECRET')]);
     expect(problems({ ...prod, API_DOCS_ENABLED: 'true' })).toEqual([
       expect.stringContaining('API_DOCS_ENABLED'),
     ]);

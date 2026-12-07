@@ -77,6 +77,7 @@ describe('staging mode', () => {
     MONGODB_URI: 'mongodb://localhost:27017/x',
     PUBLIC_API_URL: 'https://x.example',
     CORS_ORIGINS: 'https://x.example',
+    MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
   };
   it('allows fixtures in development, tests and staging mode only; a missing DEPLOY_ENV means production', () => {
     expect(

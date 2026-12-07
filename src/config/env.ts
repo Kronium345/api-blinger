@@ -109,6 +109,15 @@ export const envSchema = z
     MATCH_INACTIVE_HOURS: z.preprocess(emptyToUndefined, z.coerce.number().positive().max(720).default(96)),
     MATCH_EXPIRY_STARTS_AT: z.preprocess(emptyToUndefined, z.iso.datetime().optional()),
 
+    // Moderation (plan 14). The key for ban hashes (HMAC of sign-in identities): unset in production
+    // means bans can't be finalised; outside production a fixed development key is used so the CLI and
+    // the API agree. Moderation records and ban hashes are kept this many days after they're made.
+    MODERATION_HASH_SECRET: optionalString,
+    SAFETY_RETENTION_DAYS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(30).max(3650).default(730),
+    ),
+
     // RevenueCat (server-side only)
     REVENUECAT_SECRET_API_KEY: optionalString,
     REVENUECAT_WEBHOOK_AUTH: optionalString,
@@ -176,6 +185,12 @@ export const envSchema = z
     }
     if (env.REVENUECAT_WEBHOOK_AUTH !== undefined && env.REVENUECAT_WEBHOOK_AUTH.length < 32) {
       issue('REVENUECAT_WEBHOOK_AUTH', 'must be at least 32 characters');
+    }
+    if (env.MODERATION_HASH_SECRET !== undefined && env.MODERATION_HASH_SECRET.length < 32) {
+      issue('MODERATION_HASH_SECRET', 'must be at least 32 characters');
+    }
+    if (env.NODE_ENV === 'production' && env.MODERATION_HASH_SECRET === undefined) {
+      issue('MODERATION_HASH_SECRET', 'is required in production (bans could not block re-signup)');
     }
     if (env.PHOTO_URL_SECRET !== undefined && env.PHOTO_URL_SECRET.length < 32) {
       issue('PHOTO_URL_SECRET', 'must be at least 32 characters');

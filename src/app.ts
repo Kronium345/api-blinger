@@ -15,6 +15,7 @@ import { photosRouter } from './modules/photos/photos.routes.js';
 import { matchingRouter } from './modules/matching/matching.routes.js';
 import { consentRouter } from './modules/consent/consent.routes.js';
 import { profilesRouter } from './modules/profiles/profiles.routes.js';
+import { moderationRouter } from './modules/moderation/moderation.routes.js';
 import { safetyRouter } from './modules/safety/safety.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { subscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
@@ -99,6 +100,7 @@ export function createApp(deps: AppDependencies): Express {
   v1.use(matchesRouter({ matches: services.matches, auth }));
   v1.use(photosRouter({ photos: services.photos, auth }));
   v1.use(safetyRouter({ safety: services.safety, auth }));
+  v1.use(moderationRouter({ moderation: services.moderation, auth: authAllowSuspended }));
   app.use('/api/v1', v1);
 
   app.get('/', (_req, res) => {

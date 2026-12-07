@@ -30,6 +30,8 @@ export const photoSchema = new Schema(
     retainedForReport: { type: Boolean, required: true, default: false },
     /** The upload's Idempotency-Key, so a retried upload is stored once. */
     uploadKey: { type: String },
+    /** Plan 14: when a moderator looked at it (the review queue lists photos without one). */
+    reviewedAt: { type: Date },
     /** Set when the owner deletes a photo that is report evidence: never shown again. */
     deletedAt: { type: Date },
   },
@@ -37,6 +39,7 @@ export const photoSchema = new Schema(
 );
 photoSchema.index({ ownerId: 1, position: 1 });
 photoSchema.index({ ownerId: 1, status: 1 });
+photoSchema.index({ reviewedAt: 1, createdAt: 1 });
 photoSchema.index(
   { ownerId: 1, uploadKey: 1 },
   { unique: true, partialFilterExpression: { uploadKey: { $type: 'string' } } },

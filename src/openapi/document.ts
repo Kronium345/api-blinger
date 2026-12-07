@@ -4,6 +4,7 @@ import { registerPhotosDocs } from '../modules/photos/photos.openapi.js';
 import { registerMatchingDocs } from '../modules/matching/matching.openapi.js';
 import { registerConsentDocs } from '../modules/consent/consent.openapi.js';
 import { registerProfilesDocs } from '../modules/profiles/profiles.openapi.js';
+import { registerModerationDocs } from '../modules/moderation/moderation.openapi.js';
 import { registerSafetyDocs } from '../modules/safety/safety.openapi.js';
 import { registerHealthDocs } from '../modules/health/health.openapi.js';
 import { registerMetaDocs } from '../modules/meta/meta.openapi.js';
@@ -28,6 +29,7 @@ export const docsRegistrars: DocsRegistrar[] = [
   registerMatchesDocs,
   registerPhotosDocs,
   registerSafetyDocs,
+  registerModerationDocs,
   registerAiDocs,
   registerWebhooksDocs,
 ];

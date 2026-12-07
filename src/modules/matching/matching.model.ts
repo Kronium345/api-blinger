@@ -22,7 +22,10 @@ export const matchSchema = new Schema(
     userB: { type: String, required: true },
     endedAt: { type: Date },
     /** `expired`: no first message in time, or silence after the last one (plan 13); `closed`: Close kindly. */
-    endedReason: { type: String, enum: ['blocked', 'unmatched', 'deleted', 'expired', 'closed'] },
+    endedReason: {
+      type: String,
+      enum: ['blocked', 'unmatched', 'deleted', 'expired', 'closed', 'moderated'],
+    },
     /** Close kindly: the other member sees a one-off notice until `until` (no name, photo or reply). */
     closedNotice: {
       type: new Schema(

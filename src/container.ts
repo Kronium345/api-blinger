@@ -47,6 +47,8 @@ import { createMatchingService, type MatchingService } from './modules/matching/
 import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
 import { createSafetyService, type SafetyService } from './modules/safety/safety.service.js';
 import { createUsageService, type UsageService } from './modules/usage/usage.service.js';
+import { createBanList, type BanList } from './modules/moderation/ban-list.js';
+import { createModerationService, type ModerationService } from './modules/moderation/moderation.service.js';
 import { createUsersService, DELETE_USER_JOB, type UsersService } from './modules/users/users.service.js';
 import {
   createRevenueCatWebhookService,
@@ -82,6 +84,8 @@ export interface Services {
   matches: MatchesService;
   expiry: MatchExpiry;
   photos: PhotosService;
+  moderation: ModerationService;
+  bans: BanList;
   safety: SafetyService;
   ai: AiService;
   webhook: RevenueCatWebhookService;
@@ -209,7 +213,8 @@ export function createServices(deps: {
 }): Services {
   const { config, providers, clock, logger } = deps;
   const models = createModels(deps.connection);
-  const users = createUsersService({ models, clock });
+  const bans = createBanList({ models, secret: config.moderation.hashSecret });
+  const users = createUsersService({ models, clock, bans });
   const auth = createAuthService({
     models,
     users,
@@ -295,6 +300,15 @@ export function createServices(deps: {
     expectedAuthorization: config.secrets.REVENUECAT_WEBHOOK_AUTH,
     allowedAppIds: config.revenueCat.allowedAppIds,
   });
+  const moderation = createModerationService({
+    models,
+    clock,
+    logger,
+    config: config.moderation,
+    users,
+    photos,
+    bans,
+  });
   const worker = createOutboxWorker({
     models,
     clock,
@@ -323,6 +337,8 @@ export function createServices(deps: {
     matches,
     expiry,
     photos,
+    moderation,
+    bans,
     safety,
     ai,
     webhook,

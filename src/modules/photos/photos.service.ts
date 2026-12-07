@@ -13,6 +13,9 @@ import type { PhotoStorage } from './photo-storage.js';
 import { expiryFor, signPhotoPath, verifyPhotoSignature, type PhotoSize } from './photo-url.js';
 
 /** What other members get: signed, short-lived URLs (relative to the API origin). */
+/** The signed-link viewer for moderators (plan 14); member ids are UUIDs, so it can't collide. */
+export const MODERATION_VIEWER = 'moderation';
+
 export interface PhotoRef {
   id: string;
   url: string;
@@ -328,6 +331,14 @@ export function createPhotosService(deps: {
       const verdict = verifyPhotoSignature(secret(), input, nowSeconds());
       if (verdict === 'invalid') throw AppError.forbidden('This link is not valid.');
       if (verdict === 'expired') throw AppError.forbidden('This link has expired.');
+      if (input.viewer === MODERATION_VIEWER) {
+        // Moderators (signed by the CLI only) see any photo, hidden or kept as report evidence.
+        const any = await models.Photo.findOne({ _id: input.photoId }).lean<
+          PhotoLean & { retainedForReport?: boolean; deletedAt?: Date | null }
+        >();
+        if (!any || (any.deletedAt && !any.retainedForReport)) throw notFound();
+        return storage.stream(input.size === 'full' ? any.fullFileId : any.thumbFileId);
+      }
       const photo = await models.Photo.findOne({ _id: input.photoId, ...live }).lean<PhotoLean>();
       if (!photo || photo.status === 'hidden') throw notFound();
       const own = photo.ownerId === input.viewer;
@@ -365,7 +376,66 @@ export function createPhotosService(deps: {
       for (const p of rows) await discard(p);
     },
 
-    /** Manual take-down (`npm run photos:hide`), until moderation tools exist. */
+    /** Plan 14: signed links (paths) for moderators, 1 hour, for any photo including hidden ones. */
+    async moderationLinks(photoIds: string[]) {
+      const rows = await models.Photo.find({ _id: trusted({ $in: photoIds }) })
+        .select('_id ownerId position status reviewedAt deletedAt createdAt')
+        .lean<(PhotoLean & { reviewedAt?: Date; createdAt: Date; deletedAt?: Date | null })[]>();
+      const exp = expiryFor(nowSeconds(), config.urlTtlSeconds);
+      return rows.map((p) => ({
+        id: p._id,
+        ownerId: p.ownerId,
+        position: p.position,
+        status: p.deletedAt ? ('deleted' as const) : p.status,
+        reviewed: Boolean(p.reviewedAt),
+        uploadedAt: p.createdAt,
+        url: signPhotoPath(secret(), p._id, 'full', exp, MODERATION_VIEWER),
+      }));
+    },
+
+    /** Plan 14 review queue: live, not hidden, never reviewed, oldest first. */
+    async unreviewed(limit: number) {
+      const rows = await models.Photo.find(
+        { ...live, status: trusted({ $ne: 'hidden' }), reviewedAt: null },
+        '_id',
+      )
+        .sort({ createdAt: 1 })
+        .limit(limit)
+        .lean<{ _id: string }[]>();
+      return rows.map((r) => r._id);
+    },
+
+    async countUnreviewed() {
+      return models.Photo.countDocuments({ ...live, status: trusted({ $ne: 'hidden' }), reviewedAt: null });
+    },
+
+    async markReviewed(photoIds: string[]) {
+      const result = await models.Photo.updateMany(
+        { _id: trusted({ $in: photoIds }), reviewedAt: null },
+        { $set: { reviewedAt: clock.now() } },
+      );
+      return result.modifiedCount;
+    },
+
+    /**
+     * An overturned removal (plan 14): the photo is shown again, last in order, if the member hasn't
+     * deleted it and still has room. Returns whether it came back.
+     */
+    async restore(photoId: string): Promise<boolean> {
+      const photo = await models.Photo.findOne({ _id: photoId, ...live, status: 'hidden' }).lean<PhotoLean>();
+      if (!photo) return false;
+      const current = await ownPhotos(photo.ownerId);
+      if (current.length >= PHOTO_LIMIT) return false;
+      await models.Photo.updateOne(
+        { _id: photoId },
+        { $set: { status: 'visible', position: current.length, reviewedAt: clock.now() } },
+      );
+      await renumber(photo.ownerId);
+      await promoteMain(photo.ownerId);
+      return true;
+    },
+
+    /** Manual take-down (`npm run photos:hide`, and moderation's remove action). */
     async hide(photoId: string) {
       const photo = await models.Photo.findOneAndUpdate({ _id: photoId }, { $set: { status: 'hidden' } })
         .select('ownerId')

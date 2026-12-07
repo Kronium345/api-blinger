@@ -5,6 +5,7 @@ import type { Clock } from '../../lib/clock.js';
 import { AppError } from '../../lib/errors.js';
 import type { VerifiedAccessToken } from '../auth/access-token.js';
 import type { VerifiedIdentity } from '../auth/identity-provider.js';
+import type { BanList } from '../moderation/ban-list.js';
 import type { UserStatus } from './user.model.js';
 
 export const DELETE_USER_JOB = 'user.delete';
@@ -43,10 +44,45 @@ function toCurrentUser(doc: UserLean): CurrentUser {
   };
 }
 
-export function createUsersService(deps: { models: Models; clock: Clock }) {
-  const { models, clock } = deps;
+export function createUsersService(deps: { models: Models; clock: Clock; bans?: BanList }) {
+  const { models, clock, bans } = deps;
+
+  /**
+   * Plan 14: back to normal after a suspension ends (lifted, restored or overturned). The profile is
+   * visible again; matches that ended don't come back. Returns whether the account changed.
+   */
+  async function reinstate(userId: string): Promise<boolean> {
+    const hasProfile = Boolean(await models.Profile.exists({ _id: userId }));
+    const updated = await models.User.updateOne(
+      { _id: userId, status: 'suspended' },
+      { $set: { status: hasProfile ? 'active' : 'pending' } },
+    );
+    if (updated.modifiedCount !== 1) return false;
+    if (hasProfile) await models.Profile.updateOne({ _id: userId }, { $set: { visible: true } });
+    return true;
+  }
+
+  /** A timed suspension past its end lifts itself the next time the account is read (no scheduler). */
+  async function liftIfDue(doc: UserLean): Promise<UserLean> {
+    if (doc.status !== 'suspended') return doc;
+    const active = await models.ModerationAction.findOne(
+      { memberId: doc._id, kind: trusted({ $in: ['suspend', 'ban'] }), endedAt: null },
+      'kind endsAt',
+    )
+      .sort({ createdAt: -1 })
+      .lean<{ _id: string; kind: string; endsAt?: Date }>();
+    if (active?.kind !== 'suspend' || !active.endsAt || active.endsAt > clock.now()) return doc;
+    await models.ModerationAction.updateOne(
+      { _id: active._id, endedAt: null },
+      { $set: { endedAt: active.endsAt } },
+    );
+    await reinstate(doc._id);
+    return (await models.User.findById(doc._id).lean<UserLean>()) ?? doc;
+  }
 
   return {
+    reinstate,
+
     /**
      * Map a verified token to the internal user, creating the account on first sign-in.
      * Concurrent first requests converge on one user via the unique (issuer, subject) index.
@@ -56,11 +92,12 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
         // Blinger's own session token: the subject is the internal ID; the account must exist.
         const own = await models.User.findById(token.userId).lean<UserLean>();
         if (!own) throw AppError.unauthenticated('The access token is invalid or has expired.');
-        return toCurrentUser(own);
+        return toCurrentUser(await liftIfDue(own));
       }
       const filter = { providerIssuer: token.issuer, providerSubject: token.subject };
       const existing = await models.User.findOne(filter).lean<UserLean>();
-      if (existing) return toCurrentUser(existing);
+      if (existing) return toCurrentUser(await liftIfDue(existing));
+      await bans?.assertNotBanned(filter);
       try {
         const [created] = await models.User.create([{ ...filter, status: 'pending' }]);
         if (!created) throw new Error('user create returned nothing');
@@ -86,7 +123,9 @@ export function createUsersService(deps: { models: Models; clock: Clock }) {
       const providerIssuer = identity.provider === 'email' ? 'email' : `oidc:${identity.provider}`;
       const filter = { providerIssuer, providerSubject: identity.subject };
       const existing = await models.User.findOne(filter).lean<UserLean>();
-      if (existing) return toCurrentUser(existing);
+      if (existing) return toCurrentUser(await liftIfDue(existing));
+      // A banned person's account was deleted (identity erased), so the check is on creating a new one.
+      await bans?.assertNotBanned({ ...filter, verifiedEmail: identity.verifiedEmail ?? null });
       try {
         const [created] = await models.User.create([
           {

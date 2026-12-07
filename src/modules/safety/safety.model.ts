@@ -60,6 +60,9 @@ export const reportSchema = new Schema(
       required: false,
     },
     status: { type: String, enum: ['open', 'actioned', 'dismissed'], required: true, default: 'open' },
+    /** The moderation action that closed it (plan 14), and when. */
+    actionId: { type: String },
+    closedAt: { type: Date },
   },
   { timestamps: true, strict: 'throw', versionKey: false },
 );

@@ -4,6 +4,11 @@ import { outboxSchema } from '../jobs/outbox.model.js';
 import { refreshSessionSchema } from '../modules/auth/refresh-session.model.js';
 import { icebreakerResponseSchema } from '../modules/matches/icebreaker.model.js';
 import { messageSchema } from '../modules/matches/message.model.js';
+import {
+  appealSchema,
+  bannedIdentitySchema,
+  moderationActionSchema,
+} from '../modules/moderation/moderation.model.js';
 import { photoSchema } from '../modules/photos/photo.model.js';
 import { emailCodeSchema, emailSendSchema, emailFailureSchema } from '../modules/auth/email-code.model.js';
 import {
@@ -56,6 +61,9 @@ function register(connection: Connection) {
     Photo: connection.model('Photo', photoSchema, 'photo_records'),
     Block: connection.model('Block', blockSchema, 'blocks'),
     Report: connection.model('Report', reportSchema, 'reports'),
+    ModerationAction: connection.model('ModerationAction', moderationActionSchema, 'moderation_actions'),
+    Appeal: connection.model('Appeal', appealSchema, 'appeals'),
+    BannedIdentity: connection.model('BannedIdentity', bannedIdentitySchema, 'banned_identities'),
   };
 }
 

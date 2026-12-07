@@ -96,7 +96,8 @@ export function createAuthService(deps: {
     };
   }
 
-  const disabledStates = new Set(['deleting', 'deleted', 'suspended']);
+  // Suspended members can sign in (plan 14): they only reach their account and the moderation screen.
+  const disabledStates = new Set(['deleting', 'deleted']);
   const accountDisabled = () => new AppError(403, 'ACCOUNT_DISABLED', 'This account is not available.');
   const invalidCode = () =>
     new AppError(
@@ -360,7 +361,7 @@ export function createAuthService(deps: {
       }
 
       const user = await users.findById(claimed.userId);
-      if (!user || user.status === 'deleting' || user.status === 'deleted' || user.status === 'suspended') {
+      if (!user || user.status === 'deleting' || user.status === 'deleted') {
         await models.RefreshSession.updateMany({ familyId: claimed.familyId }, { $set: { revokedAt: now } });
         throw invalidRefresh();
       }
