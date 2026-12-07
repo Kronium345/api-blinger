@@ -216,6 +216,33 @@ describe('email and password accounts', () => {
       .expect(202);
   });
 
+  it('a banned email member gets ACCOUNT_DISABLED at sign-in and sign-up, not "wrong password" (plan 14)', async () => {
+    const ctx = makeApp();
+    const session = await createAccount(ctx, 'ivy@example.com');
+    const userId = (
+      await request(ctx.app)
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${session.accessToken}`)
+        .expect(200)
+    ).body.data.id as string;
+    const { finalized } = await ctx.services.moderation.ban(userId, {
+      now: true,
+      category: 'scam',
+      moderator: 'test',
+    });
+    expect(finalized).toBe(true);
+    expect((await signIn(ctx.app, 'ivy@example.com').expect(403)).body.error.code).toBe('ACCOUNT_DISABLED');
+    expect((await signIn(ctx.app, 'Ivy@Example.com', 'another password!').expect(403)).body.error.code).toBe(
+      'ACCOUNT_DISABLED',
+    );
+    await signUp(ctx.app, 'ivy@example.com').expect(202);
+    expect((await confirm(ctx.app, 'ivy@example.com', ctx.lastCode()).expect(403)).body.error.code).toBe(
+      'ACCOUNT_DISABLED',
+    );
+    // Someone else is unaffected.
+    expect((await signIn(ctx.app, 'jo@example.com').expect(401)).body.error.code).toBe('INVALID_CREDENTIALS');
+  });
+
   it('is off without a mailer (production without Gmail settings)', async () => {
     const config = testConfig({ MONGODB_URI: uri });
     const clock = fixedClock('2026-01-15T12:00:00.000Z');

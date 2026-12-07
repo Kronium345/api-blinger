@@ -26,6 +26,7 @@ import {
   type CodePurpose,
 } from './email-sign-in.js';
 import { hashRefreshToken, newRefreshToken, type SessionTokens } from './session-tokens.js';
+import type { BanList } from '../moderation/ban-list.js';
 
 export interface IssuedSession {
   accessToken: string;
@@ -62,6 +63,8 @@ export function createAuthService(deps: {
   review?: { email: string | undefined; password: string | undefined };
   /** bcrypt cost; tests lower it for speed. */
   bcryptCost?: number;
+  /** Plan 14: a banned address gets ACCOUNT_DISABLED at sign-in, not "wrong password". */
+  bans?: BanList;
 }) {
   const { models, users, identity, tokens, refreshPepper, clock, logger, mailer } = deps;
   const bcryptCost = deps.bcryptCost ?? BCRYPT_COST;
@@ -274,6 +277,17 @@ export function createAuthService(deps: {
         );
       }
       const account = await findEmailAccount(emailHash);
+      // A finalised ban deleted the account, so only the ban list still knows the address.
+      if (
+        !account &&
+        (await deps.bans?.isBanned({
+          providerIssuer: 'email',
+          providerSubject: emailHash,
+          verifiedEmail: normalised,
+        }))
+      ) {
+        throw accountDisabled();
+      }
       if (!(await checkPassword(password, account?.passwordHash)) || !account) {
         await models.EmailFailure.create([{ emailHash, at: clock.now() }]);
         throw invalidCredentials();
