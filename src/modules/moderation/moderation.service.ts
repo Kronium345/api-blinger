@@ -104,8 +104,14 @@ export function createModerationService(deps: {
   users: UsersService;
   photos: PhotosService;
   bans: BanList;
+  /** Plan 15: queues the fixed "update about your account" push (best effort). */
+  notify?: { accountUpdate(memberId: string, ref: string): Promise<void> };
 }) {
   const { models, clock, logger, config, users, photos, bans } = deps;
+  const notifyMember = (memberId: string, ref: string) =>
+    deps.notify?.accountUpdate(memberId, ref).catch((error: unknown) => {
+      logger.warn({ err: error, memberId }, 'Could not queue the account push');
+    });
   const expiresAt = (from: Date) => new Date(from.getTime() + config.retentionMs);
   const memberOf = (id: string) => ({ $or: [{ userA: id }, { userB: id }] });
 
@@ -150,6 +156,10 @@ export function createModerationService(deps: {
       { actionId: action._id, kind, category: fields.category ?? null, reports: action.reportIds.length },
       'Moderation action recorded',
     );
+    // Members see warnings, removals, suspensions and pending bans (dismiss and restore are internal).
+    if (kind === 'warn' || kind === 'remove' || kind === 'suspend' || kind === 'ban') {
+      await notifyMember(memberId, action._id);
+    }
     return action;
   }
 
@@ -650,6 +660,7 @@ export function createModerationService(deps: {
         },
       );
       logger.info({ appealId, actionId: action._id, outcome: input.outcome }, 'Appeal decided');
+      await notifyMember(action.memberId, `appeal:${appealId}`);
       return { appealId, outcome: input.outcome, restored };
     },
 

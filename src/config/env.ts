@@ -131,7 +131,9 @@ export const envSchema = z
     OPENAI_MODEL: optionalString,
     AI_MONTHLY_BUDGET: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0)),
 
-    // Push notifications
+    // Push notifications (plan 15). expo = Expo Push Service; mock = record only; off = never send.
+    // Default: expo in production, mock elsewhere. The token is needed only if push security is on in Expo.
+    PUSH_PROVIDER: z.enum(['expo', 'mock', 'off']).optional(),
     EXPO_ACCESS_TOKEN: optionalString,
 
     // Email sign-in codes. gmail = Gmail through nodemailer; log = print codes (development only).

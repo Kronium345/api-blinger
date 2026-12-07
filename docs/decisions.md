@@ -163,10 +163,9 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
 - **Retention:** messages are hard-deleted when the match ends (unmatch, block, report, account deletion; deletion
   also removes the member's own messages). A report with `messageId` first copies that message and up to 10 before it
   (both sides, labelled reporter/reported) into `Report.evidence.messages`, kept for the safety retention period.
-- **Never used elsewhere:** messages are never sent to AI, analytics, notifications or logs (the access log records
+- **Never used elsewhere:** message text is never sent to AI, analytics, notifications or logs (the new-message push is a fixed, nameless text; the access log records
   method, path and status only; the report log records how many messages were kept, never their text).
-- **Not built:** media, reactions, editing or unsending, push notifications for messages (needs server push),
-  automated moderation and moderator tools.
+- **Not built:** media, reactions, editing or unsending, automated moderation. (Moderator tools: plan 14; message push: plan 15.)
 
 ## Other notes
 
@@ -234,3 +233,15 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
 - **Member view:** `GET /moderation/me` → `{ state: ok|suspended|removal-pending, action, notices }`: category, end date and appeal status/reply only; never the reporter, the number of reports, the moderator or the note. Notices (warnings, removals, appeal outcomes) show until `seen`.
 - **Appeals:** one per action (`409 APPEAL_EXISTS`, unique `actionId`), 1–1000 characters with the profile text checks; `409 APPEAL_CLOSED` once a suspension or ban has ended. A person decides with `mod -- appeal <id> --uphold|--overturn --reply`; overturning restores the account or the photo (cleared text can't come back). Email appeals are logged with `mod -- appeal-email`.
 - **Retention and logs:** `moderation_actions`, `appeals` and `banned_identities` keep ids, kinds, categories, the moderator label and an internal note; TTL `SAFETY_RETENTION_DAYS` (default 730, confirm with legal advice) and they outlive account deletion. Logs carry ids, kinds and categories only; nothing goes to analytics, AI or notifications.
+
+## Push notifications (decided 2026-12-07, plan 15)
+
+- **Four events, fixed text only** (`src/modules/notifications/notification-texts.ts`): new match ("You have a new match"), new message ("You have a new message"), a match waiting on you that ends in 12 hours ("A match is waiting on you"), and a moderation decision or appeal outcome ("There’s an update about your account"). Never names, photos, message text, categories or counts. The data payload is `{ kind, matchId? }` only, used to open the right screen.
+- **Messages:** at most one push per recipient per match per 15 minutes (`push_throttle`, TTL). The app shows nothing for the chat already on screen.
+- **Switches:** `notification_prefs` (`matches`, `messages`, `reminders`; missing = all on), stored on the server. Account notices follow only the main opt-in (a registered device).
+- **Devices:** `push_devices`, one row per Expo push token (`_id`), moved to whoever registered it last. Removed on opt-out and sign-out (`DELETE /notifications/device`), when Expo answers `DeviceNotRegistered` (ticket or receipt), and on account deletion. Tokens are never logged.
+- **Delivery:** events only enqueue outbox jobs (`push.send`, `push.reminder`, `push.receipts`); the worker re-checks account status, switches, blocks and whether the match is still active when it sends. Suspended members get account notices only; deleted and banned accounts get nothing.
+- **Reminder:** queued for whoever holds the turn (both before the first message) with `availableAt` = deadline − 12 hours, keyed on the deadline; a later message moves the deadline and the old job does nothing. This replaces the app's local reminder for real accounts.
+- **Service:** Expo Push Service via `expo-server-sdk` (`PUSH_PROVIDER`: `expo` by default in production, `mock` elsewhere, `off` to stop). `EXPO_ACCESS_TOKEN` only if push security is enabled in Expo. FCM V1 (Firebase) and APNs credentials live in EAS, not here.
+- **Render free plan:** the worker stops while the instance sleeps, so pushes due then go out when it wakes. Accepted until the upgrade before launch.
+- **Never used elsewhere:** no marketing, re-engagement or "someone liked you" pushes; push data is never used for analytics or AI. Collections deleted with the account.

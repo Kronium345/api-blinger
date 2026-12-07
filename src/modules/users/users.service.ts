@@ -215,6 +215,9 @@ export function createUsersService(deps: { models: Models; clock: Clock; bans?: 
       await models.Block.deleteMany({ $or: [{ blockerId: userId }, { blockedId: userId }] });
       await models.MatchLapse.deleteMany({ memberId: userId });
       await models.GhostingReview.deleteOne({ _id: userId });
+      await models.PushDevice.deleteMany({ userId });
+      await models.NotificationPrefs.deleteOne({ _id: userId });
+      await models.PushThrottle.deleteMany({ userId });
       const active = await models.Match.find(
         { $or: [{ userA: userId }, { userB: userId }], endedAt: null },
         '_id',

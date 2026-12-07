@@ -147,6 +147,8 @@ export function createMatchesService(deps: {
   clock: Clock;
   photos: PhotosService;
   expiry: MatchExpiry;
+  /** Plan 15: queues the new-message push (best effort: a failure never fails the send). */
+  notify?: { newMessage(matchId: string, senderId: string): Promise<void> };
 }) {
   const { models, profiles, clock, photos, expiry } = deps;
 
@@ -545,6 +547,7 @@ export function createMatchesService(deps: {
         await models.Message.deleteMany({ matchId });
         throw gone();
       }
+      await deps.notify?.newMessage(matchId, user.id).catch(() => undefined);
       return messageView(saved, user.id);
     },
 

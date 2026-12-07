@@ -95,6 +95,8 @@ export interface AppConfig {
   };
   /** Match expiry, the unanswered-match cap and the repeated-ghosting ladder (plan 13). */
   matches: MatchRules;
+  /** Push notifications (plan 15). */
+  push: { provider: 'expo' | 'mock' | 'off' };
   /** Moderation and appeals (plan 14). */
   moderation: {
     /** HMAC key for `banned_identities`; undefined in production when unset (bans can't be finalised). */
@@ -194,6 +196,7 @@ export function buildConfig(env: Env): AppConfig {
       expiryStartsAt: env.MATCH_EXPIRY_STARTS_AT ? new Date(env.MATCH_EXPIRY_STARTS_AT) : null,
       ...MATCH_LADDER,
     },
+    push: { provider: env.PUSH_PROVIDER ?? (isProduction ? 'expo' : 'mock') },
     moderation: {
       // A fixed key outside production (not random per process: the CLI and the API must agree).
       hashSecret:

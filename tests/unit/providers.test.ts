@@ -32,7 +32,18 @@ describe('provider wiring', () => {
       ProviderError,
     );
     await expect(providers.storage.headObject('k')).rejects.toBeInstanceOf(ProviderError);
-    await expect(providers.push.send([])).rejects.toBeInstanceOf(ProviderError);
+    // Push is the one live adapter by default in production (plan 15: Expo Push, no secret needed).
+    expect('sent' in providers.push).toBe(false);
+    const off = createProviders(
+      testConfig({
+        NODE_ENV: 'production',
+        PUBLIC_API_URL: 'https://api.blinger.example',
+        CORS_ORIGINS: 'https://app.blinger.example',
+        MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
+        PUSH_PROVIDER: 'off',
+      }),
+    );
+    await expect(off.push.send([])).rejects.toBeInstanceOf(ProviderError);
   });
 
   it('keeps AI disabled unless AI_ENABLED', async () => {

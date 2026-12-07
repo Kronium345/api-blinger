@@ -52,6 +52,8 @@ export function createMatchingService(deps: {
   photos: PhotosService;
   /** Plan 13: likes are refused when paused or when too many matches wait on the member. */
   expiry: Pick<MatchExpiry, 'assertCanLike'>;
+  /** Plan 15: queues the new-match push (best effort: a failure never fails the like). */
+  notify?: { newMatch(matchId: string): Promise<void> };
 }) {
   const { models, profiles, subscriptions, usage, clock, photos, expiry } = deps;
 
@@ -133,6 +135,10 @@ export function createMatchingService(deps: {
         _id: string;
       } | null>();
       if (!doc) throw new Error('match upsert returned nothing');
+      // Idempotent per match (outbox key), so a retried like never pushes twice.
+      await deps.notify?.newMatch(doc._id).catch((error: unknown) => {
+        deps.logger.warn({ err: error, matchId: doc._id }, 'Could not queue the new-match push');
+      });
       return doc._id;
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;

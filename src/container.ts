@@ -4,6 +4,7 @@ import type { DatabaseHealth } from './database/mongo.js';
 import { createModels, type Models } from './database/models.js';
 import { createMockAiProvider } from './integrations/openai/ai.mock.js';
 import { disabledAiProvider, type AiProvider } from './integrations/openai/ai.provider.js';
+import { createExpoPushProvider } from './integrations/expo/push.expo.js';
 import { createMockPushProvider } from './integrations/expo/push.mock.js';
 import { disabledPushProvider, type PushProvider } from './integrations/expo/push.provider.js';
 import { createRevenueCatHttpProvider } from './integrations/revenuecat/revenuecat.http.js';
@@ -44,6 +45,10 @@ import { createGridFsPhotoStorage } from './modules/photos/photo-storage.js';
 import { createYuNetFaceCounter, type FaceCounter } from './modules/photos/face-counter.js';
 import { createPhotosService, type PhotosService } from './modules/photos/photos.service.js';
 import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
+import {
+  createNotificationsService,
+  type NotificationsService,
+} from './modules/notifications/notifications.service.js';
 import { createProfilesService, type ProfilesService } from './modules/profiles/profiles.service.js';
 import { createSafetyService, type SafetyService } from './modules/safety/safety.service.js';
 import { createUsageService, type UsageService } from './modules/usage/usage.service.js';
@@ -85,6 +90,7 @@ export interface Services {
   expiry: MatchExpiry;
   photos: PhotosService;
   moderation: ModerationService;
+  notifications: NotificationsService;
   bans: BanList;
   safety: SafetyService;
   ai: AiService;
@@ -182,7 +188,12 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
     identity,
     storage: prod ? disabledStorageProvider : createMockStorageProvider(clock),
     ai: !prod && config.ai.enabled ? createMockAiProvider() : disabledAiProvider,
-    push: prod ? disabledPushProvider : createMockPushProvider(),
+    push:
+      config.push.provider === 'expo'
+        ? createExpoPushProvider({ accessToken: config.secrets.EXPO_ACCESS_TOKEN })
+        : config.push.provider === 'mock'
+          ? createMockPushProvider()
+          : disabledPushProvider,
   };
 }
 
@@ -271,7 +282,9 @@ export function createServices(deps: {
         ).map((p) => p._id),
       ),
   });
+  const notifications = createNotificationsService({ models, clock, logger, push: providers.push, expiry });
   const matching = createMatchingService({
+    notify: notifications,
     models,
     profiles,
     subscriptions,
@@ -281,7 +294,7 @@ export function createServices(deps: {
     photos,
     expiry,
   });
-  const matches = createMatchesService({ models, profiles, clock, photos, expiry });
+  const matches = createMatchesService({ models, profiles, clock, photos, expiry, notify: notifications });
   const safety = createSafetyService({ models, clock, logger, photos });
   const ai = createAiService({
     provider: providers.ai,
@@ -309,6 +322,7 @@ export function createServices(deps: {
     users,
     photos,
     bans,
+    notify: notifications,
   });
   const worker = createOutboxWorker({
     models,
@@ -316,6 +330,7 @@ export function createServices(deps: {
     logger,
     handlers: {
       [RECONCILE_JOB]: (payload) => webhook.reconcile(payload),
+      ...notifications.handlers,
       [DELETE_USER_JOB]: async (payload) => {
         // Photos first: idempotent, so a retried job is safe even after the account is marked deleted.
         await photos.deleteAllFor(String(payload.userId));
@@ -339,6 +354,7 @@ export function createServices(deps: {
     expiry,
     photos,
     moderation,
+    notifications,
     bans,
     safety,
     ai,

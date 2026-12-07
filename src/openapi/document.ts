@@ -3,6 +3,7 @@ import { registerMatchesDocs } from '../modules/matches/matches.openapi.js';
 import { registerPhotosDocs } from '../modules/photos/photos.openapi.js';
 import { registerMatchingDocs } from '../modules/matching/matching.openapi.js';
 import { registerConsentDocs } from '../modules/consent/consent.openapi.js';
+import { registerNotificationsDocs } from '../modules/notifications/notifications.openapi.js';
 import { registerProfilesDocs } from '../modules/profiles/profiles.openapi.js';
 import { registerModerationDocs } from '../modules/moderation/moderation.openapi.js';
 import { registerSafetyDocs } from '../modules/safety/safety.openapi.js';
@@ -30,6 +31,7 @@ export const docsRegistrars: DocsRegistrar[] = [
   registerPhotosDocs,
   registerSafetyDocs,
   registerModerationDocs,
+  registerNotificationsDocs,
   registerAiDocs,
   registerWebhooksDocs,
 ];

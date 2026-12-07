@@ -71,6 +71,11 @@ services:
       # Moderation (plan 14): ban hashes. Never rotate it, or past bans stop matching.
       - key: MODERATION_HASH_SECRET
         generateValue: true
+      # Push notifications (plan 15): Expo Push Service. EXPO_ACCESS_TOKEN only if push security is on.
+      - key: PUSH_PROVIDER
+        value: expo
+      - key: EXPO_ACCESS_TOKEN
+        sync: false
       - key: SAFETY_RETENTION_DAYS
         value: '730'
       # Accepted ID-token audiences: the iOS bundle ID for Apple; the Google OAuth web client ID(s).

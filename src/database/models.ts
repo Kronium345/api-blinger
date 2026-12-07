@@ -9,6 +9,11 @@ import {
   bannedIdentitySchema,
   moderationActionSchema,
 } from '../modules/moderation/moderation.model.js';
+import {
+  notificationPrefsSchema,
+  pushDeviceSchema,
+  pushThrottleSchema,
+} from '../modules/notifications/notification.model.js';
 import { photoSchema } from '../modules/photos/photo.model.js';
 import { emailCodeSchema, emailSendSchema, emailFailureSchema } from '../modules/auth/email-code.model.js';
 import {
@@ -64,6 +69,10 @@ function register(connection: Connection) {
     ModerationAction: connection.model('ModerationAction', moderationActionSchema, 'moderation_actions'),
     Appeal: connection.model('Appeal', appealSchema, 'appeals'),
     BannedIdentity: connection.model('BannedIdentity', bannedIdentitySchema, 'banned_identities'),
+    // Plan 15: push tokens, per-type switches and the new-message throttle.
+    PushDevice: connection.model('PushDevice', pushDeviceSchema, 'push_devices'),
+    NotificationPrefs: connection.model('NotificationPrefs', notificationPrefsSchema, 'notification_prefs'),
+    PushThrottle: connection.model('PushThrottle', pushThrottleSchema, 'push_throttle'),
   };
 }
 
