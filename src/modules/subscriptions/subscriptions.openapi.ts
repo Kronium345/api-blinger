@@ -12,6 +12,24 @@ export const CapabilitiesSchema = z
   })
   .openapi('Capabilities');
 
+/** Plan 18: why Spark Coach is or isn't offered for this request (sparkCoach and aiDatePlanner are false otherwise). */
+export const AvailabilitySchema = z
+  .object({ sparkCoach: z.enum(['available', 'region-unsupported', 'region-unknown']) })
+  .openapi('Availability', {
+    description:
+      'Spark Coach is offered only where OpenAI supports it, judged from the request IP country and the X-Store-Country header.',
+  });
+
+/** Plan 18: the App Store / Play account country (alpha-2 or alpha-3), from RevenueCat `getStorefront()`. */
+export const storeCountryHeader = {
+  name: 'X-Store-Country',
+  in: 'header' as const,
+  required: false,
+  schema: { type: 'string' as const, example: 'GBR' },
+  description:
+    'The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown).',
+};
+
 const Window = z.object({ daily: z.number().int().optional(), monthly: z.number().int().optional() });
 const PlanEntry = z.object({
   limits: z.object({ likes: Window, undo: Window, sparkCoach: Window }),
@@ -35,6 +53,7 @@ const SubscriptionSchema = z
       description: 'True when served from a previously verified snapshot during a provider outage.',
     }),
     capabilities: CapabilitiesSchema,
+    availability: AvailabilitySchema,
     usageUrl: z.string(),
     catalog: PlanCatalogSchema,
   })
@@ -57,6 +76,7 @@ export function registerSubscriptionsDocs(registry: OpenAPIRegistry) {
     description:
       'Server-verified with RevenueCat (cached up to 5 minutes). Client purchase claims are never trusted.',
     security: bearer,
+    parameters: [storeCountryHeader],
     responses: { 200: ok, ...authErrors, 503: unavailable },
   });
   registry.registerPath({
@@ -67,6 +87,7 @@ export function registerSubscriptionsDocs(registry: OpenAPIRegistry) {
     description:
       'Call after an SDK purchase or restore, then use the response. Idempotent; rate-limited per user. Takes no body.',
     security: bearer,
+    parameters: [storeCountryHeader],
     responses: { 200: ok, ...authErrors, 503: unavailable },
   });
 }

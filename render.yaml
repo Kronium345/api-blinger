@@ -8,7 +8,9 @@ services:
     runtime: node
     plan: free # free instances sleep when idle (cold start on first request); upgrade before launch
     region: frankfurt # closest Render region to UK/EU users (AGENTS.md §3: UK/EU hosting)
-    buildCommand: npm ci --include=dev && npm run build
+    # Plan 18: the DB-IP country file for the Spark Coach region check, refreshed on every build. A failed
+    # download doesn't fail the build; with AI_ENABLED=true a missing file stops startup instead.
+    buildCommand: npm ci --include=dev && npm run build && (npm run geo:update || echo "geo:update failed")
     startCommand: npm start
     # Readiness, not liveness: a new deploy only receives traffic once MongoDB answers a ping.
     healthCheckPath: /health/ready
@@ -27,6 +29,9 @@ services:
         value: 'false'
       # Plan 16: Spark Coach on OpenAI stays off until the privacy policy names OpenAI. To turn it on, set
       # AI_ENABLED=true and, in the dashboard, OPENAI_API_KEY and AI_MONTHLY_BUDGET (OPENAI_MODEL optional).
+      # Plan 18: Spark Coach only where OpenAI supports it (IP country + store country), enforced in production.
+      - key: AI_REGION_CHECK
+        value: enforce
       - key: REVENUECAT_ENVIRONMENT
         value: sandbox
       # PORT is injected by Render; the app reads it. API docs are off in production by default.

@@ -1,3 +1,4 @@
+import type { SparkCoachAvailability } from '../ai/ai-regions.js';
 /**
  * Plan limits (AGENTS.md §9 and §11, proposed UK launch). Server-side, versioned and shared across devices.
  * Windows are UTC calendar days and months. Passes are never metered. Change PLAN_VERSION with any edit.
@@ -29,6 +30,21 @@ export function capabilitiesFor(plan: Plan) {
 }
 
 export type Capabilities = ReturnType<typeof capabilitiesFor>;
+
+/**
+ * Plan 18: where Spark Coach can't be answered, neither Coach nor the AI date planner is offered (so Plus is
+ * sold without them), and `availability` says why.
+ */
+export function withRegion<T extends { capabilities: Capabilities }>(
+  view: T,
+  availability: SparkCoachAvailability,
+): T & { availability: { sparkCoach: SparkCoachAvailability } } {
+  const capabilities =
+    availability === 'available'
+      ? view.capabilities
+      : { ...view.capabilities, sparkCoach: false, aiDatePlanner: false };
+  return { ...view, capabilities, availability: { sparkCoach: availability } };
+}
 
 /**
  * Both plans' limits and capabilities, in the same names as GET /usage/me, so the app can show what

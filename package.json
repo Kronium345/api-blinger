@@ -34,7 +34,8 @@
     "ghosting:flags": "node --env-file-if-exists=.env --import tsx scripts/ghosting-flags.ts",
     "mod": "node --env-file-if-exists=.env --import tsx scripts/mod.ts",
     "faces:eval": "node --import tsx scripts/eval-faces.ts",
-    "db:unseed": "node --env-file-if-exists=.env --import tsx scripts/unseed-fixtures.ts"
+    "db:unseed": "node --env-file-if-exists=.env --import tsx scripts/unseed-fixtures.ts",
+    "geo:update": "node --import tsx scripts/geo-update.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
@@ -47,6 +48,7 @@
     "fflate": "^0.8.4",
     "helmet": "^8.3.0",
     "jose": "^6.2.19",
+    "maxmind": "^5.1.1",
     "mongoose": "^9.13.2",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.3",

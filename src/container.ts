@@ -20,6 +20,9 @@ import { systemClock, type Clock } from './lib/clock.js';
 import type { Logger } from './lib/logger.js';
 import { createAiSpendStore } from './modules/ai/ai-budget.js';
 import { createAiService, type AiService } from './modules/ai/ai.service.js';
+import { createRegionCheck, type RegionCheck } from './modules/ai/ai-region-check.js';
+import { loadDbIpCountryResolver } from './integrations/geoip/geoip.dbip.js';
+import { unavailableCountryResolver, type CountryResolver } from './integrations/geoip/geoip.provider.js';
 import {
   createJwksAccessTokenVerifier,
   createMockAccessTokenVerifier,
@@ -72,6 +75,8 @@ export interface Providers {
   revenueCat: RevenueCatProvider;
   ai: AiProvider;
   push: PushProvider;
+  /** Plan 18: IP → country for the Spark Coach region check (not loaded when the check is off). */
+  geo: CountryResolver;
 }
 
 /** Process-level state shared with health checks. */
@@ -97,6 +102,8 @@ export interface Services {
   bans: BanList;
   safety: SafetyService;
   ai: AiService;
+  /** Plan 18: whether Spark Coach may answer this request. */
+  regionCheck: RegionCheck;
   webhook: RevenueCatWebhookService;
   worker: OutboxWorker;
 }
@@ -200,7 +207,20 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
         : config.push.provider === 'mock'
           ? createMockPushProvider()
           : disabledPushProvider,
+    geo: loadGeo(config),
   };
+}
+
+/** Plan 18: production with Coach on must have the country database; elsewhere a missing file refuses Coach. */
+function loadGeo(config: AppConfig): CountryResolver {
+  if (config.ai.regions.check === 'off') return unavailableCountryResolver;
+  const geo = loadDbIpCountryResolver(config.ai.regions.dbPath);
+  if (!geo.ready && config.isProduction && config.ai.enabled) {
+    throw new Error(
+      `AI_REGION_CHECK=enforce needs the country database at ${config.ai.regions.dbPath} (run npm run geo:update)`,
+    );
+  }
+  return geo;
 }
 
 /** Gmail through nodemailer, the development log, or null (email sign-in off). */
@@ -354,10 +374,18 @@ export function createServices(deps: {
       await usage.recoverExpiredLeases();
     },
   });
+  if (config.ai.regions.check === 'enforce' && !providers.geo.ready) {
+    logger.warn(
+      { path: config.ai.regions.dbPath },
+      'Country database missing: Spark Coach is refused everywhere',
+    );
+  }
+  const regionCheck = createRegionCheck({ regions: config.ai.regions, geo: providers.geo });
   return {
     models,
     users,
     dataExport,
+    regionCheck,
     auth,
     subscriptions,
     usage,

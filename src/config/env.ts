@@ -131,6 +131,14 @@ export const envSchema = z
     OPENAI_MODEL: optionalString,
     /** US dollars a calendar month (UTC); Spark Coach pauses for everyone when it's reached. */
     AI_MONTHLY_BUDGET: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0)),
+    // Plan 18: Spark Coach only where OpenAI supports it. Default: enforce in production, off elsewhere.
+    AI_REGION_CHECK: z.preprocess(emptyToUndefined, z.enum(['enforce', 'off']).optional()),
+    // Extra ISO alpha-2 codes to refuse (can only take countries away from the supported list).
+    AI_BLOCKED_COUNTRIES: csv,
+    // Development only: the client address to look up instead of the real one (refused in production).
+    AI_REGION_TEST_IP: optionalString,
+    // DB-IP Lite country database (npm run geo:update). Default data/dbip-country-lite.mmdb.
+    GEOIP_DB_PATH: optionalString,
     /** US dollars per million tokens, for the budget. Defaults: gpt-6-luna on 2026-12-08. */
     AI_PRICE_INPUT_PER_M: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.1)),
     AI_PRICE_OUTPUT_PER_M: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.5)),
@@ -165,6 +173,9 @@ export const envSchema = z
     if (env.AI_ENABLED) {
       if (!env.OPENAI_API_KEY) issue('OPENAI_API_KEY', 'is required when AI_ENABLED=true');
       if (env.AI_MONTHLY_BUDGET <= 0) issue('AI_MONTHLY_BUDGET', 'must be > 0 when AI_ENABLED=true');
+      if (env.NODE_ENV === 'production' && env.AI_REGION_CHECK === 'off') {
+        issue('AI_REGION_CHECK', 'must be enforce in production while AI_ENABLED=true');
+      }
     }
     if (Boolean(env.EMAIL_USER) !== Boolean(env.EMAIL_APP_PASSWORD)) {
       issue('EMAIL_APP_PASSWORD', 'EMAIL_USER and EMAIL_APP_PASSWORD must be set together');
@@ -174,6 +185,13 @@ export const envSchema = z
     }
     if (Boolean(env.REVIEW_EMAIL) !== Boolean(env.REVIEW_PASSWORD)) {
       issue('REVIEW_PASSWORD', 'REVIEW_EMAIL and REVIEW_PASSWORD must be set together');
+    }
+    if (env.NODE_ENV === 'production' && env.AI_REGION_TEST_IP !== undefined) {
+      issue('AI_REGION_TEST_IP', 'must not be set in production');
+    }
+    for (const code of env.AI_BLOCKED_COUNTRIES) {
+      if (!/^[A-Za-z]{2}$/.test(code))
+        issue('AI_BLOCKED_COUNTRIES', 'must be ISO 3166-1 alpha-2 codes, e.g. CN,HK');
     }
     if (env.NODE_ENV === 'production' && env.MAIL_TRANSPORT === 'log') {
       issue('MAIL_TRANSPORT', 'must not be log in production (codes would be written to logs)');

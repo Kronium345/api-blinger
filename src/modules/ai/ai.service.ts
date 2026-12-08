@@ -8,6 +8,7 @@ import { withTimeout } from '../../lib/with-timeout.js';
 import type { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { hashRequest, type UsageService } from '../usage/usage.service.js';
 import type { CurrentUser } from '../users/users.service.js';
+import type { SparkCoachAvailability } from './ai-regions.js';
 import { costMicros, secondsToNextMonth, spendMonth, type AiPrices, type AiSpendStore } from './ai-budget.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -103,9 +104,28 @@ export function createAiService(deps: {
   const log = deps.logger.child({ component: 'spark-coach' });
 
   return {
-    async run(feature: SparkCoachFeature, user: CurrentUser, rawInput: unknown, idempotencyKey: string) {
+    async run(
+      feature: SparkCoachFeature,
+      user: CurrentUser,
+      rawInput: unknown,
+      idempotencyKey: string,
+      region: SparkCoachAvailability,
+    ) {
       // Kill switch first: a disabled feature never touches quota. Core dating does not depend on AI.
       if (!deps.enabled) throw AppError.featureDisabled('Spark Coach is not available right now.');
+      // Plan 18: only where OpenAI supports it, before the budget and any allowance (nothing is used up).
+      if (region !== 'available') {
+        const reason = region === 'region-unsupported' ? 'unsupported' : 'unknown';
+        log.info({ feature, reason }, 'ai.region_refused');
+        throw new AppError(
+          403,
+          ErrorCode.AI_REGION_UNAVAILABLE,
+          'Spark Coach isn’t available in your region.',
+          {
+            details: { reason },
+          },
+        );
+      }
 
       const input = aiInputSchemas[feature].parse(rawInput);
       const entitlement = await deps.subscriptions.getEntitlement(user);

@@ -22,7 +22,7 @@ export function corsPolicy(allowedOrigins: string[]): RequestHandler {
       callback(null, origin === undefined ? false : allowed.has(origin));
     },
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id', 'X-Store-Country'],
     exposedHeaders: ['X-Request-Id', 'Retry-After', 'RateLimit', 'RateLimit-Policy'],
     credentials: false,
     maxAge: 600,

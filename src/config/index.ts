@@ -85,6 +85,13 @@ export interface AppConfig {
     monthlyBudget: number;
     /** US dollars per million tokens. */
     prices: { inputPerM: number; outputPerM: number };
+    /** Plan 18: where Spark Coach may be answered. */
+    regions: {
+      check: 'enforce' | 'off';
+      blocked: string[];
+      testIp: string | undefined;
+      dbPath: string;
+    };
   };
   storage: { configured: boolean; bucket: string | undefined };
   mail: {
@@ -188,6 +195,12 @@ export function buildConfig(env: Env): AppConfig {
       model: env.OPENAI_MODEL ?? DEFAULT_AI_MODEL,
       monthlyBudget: env.AI_MONTHLY_BUDGET,
       prices: { inputPerM: env.AI_PRICE_INPUT_PER_M, outputPerM: env.AI_PRICE_OUTPUT_PER_M },
+      regions: {
+        check: env.AI_REGION_CHECK ?? (isProduction ? 'enforce' : 'off'),
+        blocked: env.AI_BLOCKED_COUNTRIES.map((c) => c.toUpperCase()),
+        testIp: env.AI_REGION_TEST_IP,
+        dbPath: env.GEOIP_DB_PATH ?? 'data/dbip-country-lite.mmdb',
+      },
     },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
     mail: {

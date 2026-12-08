@@ -99,9 +99,10 @@ export function createApp(deps: AppDependencies): Express {
       auth: authAllowSuspended,
     }),
   );
-  v1.use(subscriptionsRouter({ subscriptions: services.subscriptions, auth }));
-  v1.use(usageRouter({ usage: services.usage, auth }));
-  v1.use(aiRouter({ ai: services.ai, auth }));
+  const regionCheck = services.regionCheck;
+  v1.use(subscriptionsRouter({ subscriptions: services.subscriptions, regionCheck, auth }));
+  v1.use(usageRouter({ usage: services.usage, regionCheck, auth }));
+  v1.use(aiRouter({ ai: services.ai, regionCheck, auth }));
   v1.use(profilesRouter({ profiles: services.profiles, auth }));
   v1.use(consentRouter({ consent: services.consent, auth }));
   v1.use(matchingRouter({ matching: services.matching, auth }));

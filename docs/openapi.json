@@ -358,6 +358,9 @@
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
           },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
           "usageUrl": {
             "type": "string"
           },
@@ -374,6 +377,7 @@
           "lastVerifiedAt",
           "stale",
           "capabilities",
+          "availability",
           "usageUrl",
           "catalog"
         ]
@@ -404,6 +408,23 @@
           "aiDatePlanner",
           "sparkCoach"
         ]
+      },
+      "Availability": {
+        "type": "object",
+        "properties": {
+          "sparkCoach": {
+            "type": "string",
+            "enum": [
+              "available",
+              "region-unsupported",
+              "region-unknown"
+            ]
+          }
+        },
+        "required": [
+          "sparkCoach"
+        ],
+        "description": "Spark Coach is offered only where OpenAI supports it, judged from the request IP country and the X-Store-Country header."
       },
       "PlanCatalog": {
         "type": "object",
@@ -596,6 +617,9 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
           }
         },
         "required": [
@@ -604,7 +628,8 @@
           "premiumState",
           "passesMetered",
           "quotas",
-          "capabilities"
+          "capabilities",
+          "availability"
         ]
       },
       "Quota": {
@@ -2650,6 +2675,18 @@
             "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "X-Store-Country",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "GBR"
+            },
+            "description": "The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown)."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Verified subscription state",
@@ -2728,6 +2765,18 @@
             "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "X-Store-Country",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "GBR"
+            },
+            "description": "The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown)."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Verified subscription state",
@@ -2804,6 +2853,18 @@
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Store-Country",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "GBR"
+            },
+            "description": "The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown)."
           }
         ],
         "responses": {
@@ -6427,6 +6488,16 @@
               "minLength": 8,
               "maxLength": 128
             }
+          },
+          {
+            "name": "X-Store-Country",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "GBR"
+            },
+            "description": "The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown)."
           }
         ],
         "requestBody": {
@@ -6542,7 +6613,7 @@
             }
           },
           "403": {
-            "description": "PLUS_REQUIRED or ACCOUNT_DISABLED.",
+            "description": "PLUS_REQUIRED, ACCOUNT_DISABLED, or AI_REGION_UNAVAILABLE (details.reason unsupported|unknown: Spark Coach only where OpenAI supports it; no allowance used).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6617,6 +6688,16 @@
               "minLength": 8,
               "maxLength": 128
             }
+          },
+          {
+            "name": "X-Store-Country",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "GBR"
+            },
+            "description": "The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown)."
           }
         ],
         "requestBody": {
@@ -6708,7 +6789,7 @@
             }
           },
           "403": {
-            "description": "PLUS_REQUIRED or ACCOUNT_DISABLED.",
+            "description": "PLUS_REQUIRED, ACCOUNT_DISABLED, or AI_REGION_UNAVAILABLE (details.reason unsupported|unknown: Spark Coach only where OpenAI supports it; no allowance used).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6783,6 +6864,16 @@
               "minLength": 8,
               "maxLength": 128
             }
+          },
+          {
+            "name": "X-Store-Country",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "GBR"
+            },
+            "description": "The store account country. Missing or unreadable means Spark Coach is unavailable (region-unknown)."
           }
         ],
         "requestBody": {
@@ -6921,7 +7012,7 @@
             }
           },
           "403": {
-            "description": "PLUS_REQUIRED or ACCOUNT_DISABLED.",
+            "description": "PLUS_REQUIRED, ACCOUNT_DISABLED, or AI_REGION_UNAVAILABLE (details.reason unsupported|unknown: Spark Coach only where OpenAI supports it; no allowance used).",
             "content": {
               "application/json": {
                 "schema": {

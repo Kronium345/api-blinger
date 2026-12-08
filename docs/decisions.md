@@ -264,3 +264,37 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
 - **Never in it:** other members' ids, profiles or photos (first names only; "A former member" if gone), reports about the member, who reported them or how many, moderator names and notes, ban hashes, push and refresh tokens, billing ids, who liked or passed them.
 - **Explicit projections:** `data-export.ts` lists every field by name, so a field added to a model later stays out of the export until it's added on purpose.
 - **Logs:** nothing about the contents.
+
+## Spark Coach regions (plan 18, 2026-12-08)
+
+- **Why:** OpenAI's API is offered only in the countries and territories on its supported list
+  (help.openai.com, article 7947663); offering access elsewhere can get the OpenAI account blocked. Not listed,
+  among others: China mainland, Hong Kong, Macao, Russia, Belarus, Iran, North Korea, Syria, Cuba, Venezuela.
+- **Policy:** `src/modules/ai/ai-regions.ts` (alpha-2 list, `SUPPORTED_COUNTRIES_CHECKED_ON`). `AI_BLOCKED_COUNTRIES`
+  refuses more without a release; nothing can add a country OpenAI doesn't list. Re-check the list before each
+  release.
+- **Signals:** the request IP country (DB-IP "IP to Country Lite", CC BY 4.0, offline, `data/`, refreshed by
+  `npm run geo:update` and on every Render build; `req.ip` behind `TRUST_PROXY=1`) and the store account country the
+  app sends as `X-Store-Country` (RevenueCat `getStorefront()`, alpha-2 or alpha-3). Both must be known and
+  supported. Either unsupported → `region-unsupported`; otherwise either missing → `region-unknown`. Never GPS,
+  device language or locale, or the profile area.
+- **Enforcement:** on the server, before the budget and before any allowance: `403 AI_REGION_UNAVAILABLE` with
+  `details.reason` `unsupported` or `unknown`, so a refusal uses nothing. `/usage/me` and `/subscriptions/me` work it
+  out per request and return `availability.sparkCoach`; where it isn't `available`, `capabilities.sparkCoach` and
+  `aiDatePlanner` are false, and the app sells Plus without its AI benefits. Every other route ignores region.
+- **Privacy:** the address and the countries are used in memory only, never stored, logged or sent anywhere; the
+  log line `ai.region_refused` carries the feature and the reason only.
+- **Modes:** `AI_REGION_CHECK` is `enforce` by default in production and required there while `AI_ENABLED=true`
+  (startup also stops if the database file is missing then). It's `off` by default in development and tests;
+  `AI_REGION_TEST_IP` (refused in production) stands in for the client address when trying `enforce` locally.
+- **Limitations:**
+  - Country level only: Ukraine is listed "with certain exceptions" (occupied regions) that an IP lookup can't
+    separate, so UA stays allowed unless `AI_BLOCKED_COUNTRIES` says otherwise.
+  - VPN and proxy users appear in the exit country. We neither detect nor circumvent that, and api-blinger never
+    relays OpenAI traffic from elsewhere.
+  - IP databases are wrong for a small share of addresses; mistakes fall on the refusing side when a signal is
+    missing, not when it's wrong.
+  - A store country exists only in builds with a store account (TestFlight, internal testing, the stores):
+    development builds with the simulated store get `region-unknown` under `enforce`.
+- **Stores:** Blinger is removed from China mainland, Hong Kong, Macao and the other unsupported countries in App
+  Store Connect and Play Console (owner's decision); the server check is the backstop for travellers.

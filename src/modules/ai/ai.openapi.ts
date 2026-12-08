@@ -2,6 +2,7 @@ import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { authErrors, bearer, idempotencyHeader } from '../../openapi/common.js';
 import { dataEnvelope, errorResponse } from '../../openapi/registry.js';
 import { aiInputSchemas, aiOutputSchemas, type SparkCoachFeature } from './ai.service.js';
+import { storeCountryHeader } from '../subscriptions/subscriptions.openapi.js';
 
 const SUMMARY: Record<SparkCoachFeature, string> = {
   'profile-coach': 'Suggest rewrites of your own bio',
@@ -19,7 +20,7 @@ export function registerAiDocs(registry: OpenAPIRegistry) {
       description:
         'Uses one Spark Coach allowance only on success. AI suggestions are labelled `aiGenerated` and never sent automatically.',
       security: bearer,
-      parameters: [idempotencyHeader],
+      parameters: [idempotencyHeader, storeCountryHeader],
       request: { body: { content: { 'application/json': { schema: aiInputSchemas[feature] } } } },
       responses: {
         200: {
@@ -28,7 +29,9 @@ export function registerAiDocs(registry: OpenAPIRegistry) {
         },
         400: errorResponse('VALIDATION_ERROR or IDEMPOTENCY_KEY_REQUIRED.'),
         ...authErrors,
-        403: errorResponse('PLUS_REQUIRED or ACCOUNT_DISABLED.'),
+        403: errorResponse(
+          'PLUS_REQUIRED, ACCOUNT_DISABLED, or AI_REGION_UNAVAILABLE (details.reason unsupported|unknown: Spark Coach only where OpenAI supports it; no allowance used).',
+        ),
         409: errorResponse('REQUEST_IN_PROGRESS for the same Idempotency-Key.'),
         422: errorResponse(
           "CONTENT_REJECTED (details.support = 'self-harm' when support should be offered) or IDEMPOTENCY_KEY_REUSED.",

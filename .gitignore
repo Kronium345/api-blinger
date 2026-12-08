@@ -9,3 +9,7 @@ coverage/
 .vscode/*
 !.vscode/extensions.json
 .data/
+
+# Plan 18: DB-IP country database (npm run geo:update), downloaded, not committed
+data/*.mmdb
+data/*.tmp

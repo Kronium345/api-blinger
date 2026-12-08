@@ -13,19 +13,19 @@ Pino. The contract is [docs/openapi.json](docs/openapi.json) (generated); the re
 
 ## What it does
 
-| Area                  | Summary                                                                                                  |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| Sign-in               | Apple and Google ID tokens verified by the server; email + password with 6-digit codes; Blinger sessions |
-| Profiles & onboarding | Options list, age check (under 18 is permanent), goals, interests, gender and a private "Show me"        |
-| Self-identification   | Optional, under explicit versioned consent, in its own collection; withdrawal hard-deletes it            |
-| Discovery & likes     | Two-way audience rule, daily quotas, undo (Plus), received likes                                         |
-| Matches & chat        | Break the Ice, polling chat, unmatch and Close kindly, expiry (48 h / 96 h), reply-first cap, ghosting   |
-| Photos                | Up to 6, re-encoded with metadata removed, GridFS, signed per-viewer URLs, slot-1 face count (YuNet)     |
-| Safety & moderation   | Blocks, reports with evidence, CLI-only moderation (`npm run mod`), suspensions, bans, appeals           |
-| Membership            | Blinger Plus verified with RevenueCat; webhooks reconciled through a durable outbox                      |
-| Spark Coach           | OpenAI Responses API with moderation, a monthly budget and metered allowances; off unless `AI_ENABLED`   |
-| Notifications         | Four fixed, nameless pushes through the Expo Push Service, with per-type switches                        |
-| Your data             | `GET /users/me/export` (a ZIP of the member's data, once an hour) and `DELETE /users/me`                 |
+| Area                  | Summary                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sign-in               | Apple and Google ID tokens verified by the server; email + password with 6-digit codes; Blinger sessions                                               |
+| Profiles & onboarding | Options list, age check (under 18 is permanent), goals, interests, gender and a private "Show me"                                                      |
+| Self-identification   | Optional, under explicit versioned consent, in its own collection; withdrawal hard-deletes it                                                          |
+| Discovery & likes     | Two-way audience rule, daily quotas, undo (Plus), received likes                                                                                       |
+| Matches & chat        | Break the Ice, polling chat, unmatch and Close kindly, expiry (48 h / 96 h), reply-first cap, ghosting                                                 |
+| Photos                | Up to 6, re-encoded with metadata removed, GridFS, signed per-viewer URLs, slot-1 face count (YuNet)                                                   |
+| Safety & moderation   | Blocks, reports with evidence, CLI-only moderation (`npm run mod`), suspensions, bans, appeals                                                         |
+| Membership            | Blinger Plus verified with RevenueCat; webhooks reconciled through a durable outbox                                                                    |
+| Spark Coach           | OpenAI Responses API with moderation, a monthly budget, metered allowances and a supported-country check (IP + store country); off unless `AI_ENABLED` |
+| Notifications         | Four fixed, nameless pushes through the Expo Push Service, with per-type switches                                                                      |
+| Your data             | `GET /users/me/export` (a ZIP of the member's data, once an hour) and `DELETE /users/me`                                                               |
 
 ## Prerequisites
 
@@ -82,6 +82,7 @@ with Ctrl+C in its own terminal or end the leftover process.
 | `npm run photos:hide -- <id>`          | Take one photo down                                                   |
 | `npm run photos:check-faces`           | Backfill the slot-1 face check                                        |
 | `npm run faces:eval`                   | Tune face detection on a local, consented folder                      |
+| `npm run geo:update`                   | Download the DB-IP country file for the Spark Coach region check      |
 | `npm run matches:expire`               | Sweep every match past its deadline                                   |
 | `npm run ghosting:flags`               | List members flagged for repeated ghosting                            |
 
@@ -101,7 +102,8 @@ without echoing its value. The main groups:
 - **Billing:** `REVENUECAT_SECRET_API_KEY`, `REVENUECAT_PROJECT_ID`, `REVENUECAT_WEBHOOK_AUTH`,
   `REVENUECAT_ENVIRONMENT`, `REVENUECAT_ALLOWED_APP_IDS`
 - **Spark Coach:** `AI_ENABLED`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `AI_MONTHLY_BUDGET` (US dollars, above 0 when
-  enabled), `AI_PRICE_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M`
+  enabled), `AI_PRICE_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M`; regions: `AI_REGION_CHECK`, `AI_BLOCKED_COUNTRIES`,
+  `AI_REGION_TEST_IP`, `GEOIP_DB_PATH`
 - **Push:** `PUSH_PROVIDER`, `EXPO_ACCESS_TOKEN`
 
 Production also requires an `https://` `PUBLIC_API_URL`, `https://` CORS origins only, API docs off and the secrets
@@ -154,6 +156,7 @@ src/
                     photos, profiles, safety, subscriptions, usage, users, webhooks
   integrations/     openai, revenuecat, expo (push), storage, each with a mock
 models/             YuNet face detection model (MIT, see LICENSE-yunet)
+data/               DB-IP country file (downloaded by geo:update, not committed; CC BY 4.0)
 scripts/            the CLI tools listed above
 tests/              unit/ integration/ security/ fixtures/ helpers/
 docs/               decisions.md, moderation.md, openapi.json
