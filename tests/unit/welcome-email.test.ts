@@ -34,6 +34,9 @@ describe('welcome email template (plan 19)', () => {
       expect(html).toContain(point);
     }
     expect(text).toContain('https://blinger.expo.app/support');
+    // Plan 20: the button opens the app through the app-link path.
+    expect(html).toContain('href="https://blinger.expo.app/open"');
+    expect(text).toContain('Open Blinger: https://blinger.expo.app/open');
   });
 });
 

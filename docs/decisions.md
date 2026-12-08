@@ -318,3 +318,5 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
   works, support and privacy links; no profile details, prices or marketing. The header image is
   `WELCOME_EMAIL_LOGO_URL` (https only), rendered from the brand geometry in blinger and served by its web build.
   No other emails without a new plan; `WELCOME_EMAIL_ENABLED=false` switches it off.
+- **Open Blinger button (plan 20):** links to `https://blinger.expo.app/open`, the only app-link path
+  (Universal Links / App Links, set up in blinger). It opens the app on a phone that has it, otherwise a web page.

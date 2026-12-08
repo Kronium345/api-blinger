@@ -5,6 +5,8 @@
  */
 
 export const WEBSITE_URL = 'https://blinger.expo.app';
+/** Plan 20: opens the app on a phone that has it (Universal Links / App Links), otherwise a web page. */
+export const OPEN_APP_URL = `${WEBSITE_URL}/open`;
 
 /** Brand palette (src/theme/colors.ts in the app). Email clients need literal colours. */
 const C = {
@@ -108,7 +110,7 @@ export function buildWelcomeEmail(input: { firstName: string; logoUrl?: string |
             </td></tr>
           </table>
           <p style="margin:24px 0 0;text-align:center;">
-            <a href="${WEBSITE_URL}" style="display:inline-block;background:${C.copper};color:${C.cream};text-decoration:none;font-weight:600;font-size:15px;padding:14px 28px;border-radius:999px;">Visit Blinger</a>
+            <a href="${OPEN_APP_URL}" style="display:inline-block;background:${C.copper};color:${C.cream};text-decoration:none;font-weight:600;font-size:15px;padding:14px 28px;border-radius:999px;">Open Blinger</a>
           </p>
         </td></tr>
         <tr><td style="padding:24px 28px 28px;font-size:13px;line-height:19px;color:${C.plum};">
@@ -128,7 +130,7 @@ export function buildWelcomeEmail(input: { firstName: string; logoUrl?: string |
     '',
     ...POINTS.flatMap((p) => [`* ${p.title}: ${p.body}`]),
     '',
-    `Visit Blinger: ${WEBSITE_URL}`,
+    `Open Blinger: ${OPEN_APP_URL}`,
     `Support: ${support}`,
     `Privacy Policy: ${privacy}`,
     '',
