@@ -129,7 +129,11 @@ export const envSchema = z
     AI_ENABLED: bool(false),
     OPENAI_API_KEY: optionalString,
     OPENAI_MODEL: optionalString,
+    /** US dollars a calendar month (UTC); Spark Coach pauses for everyone when it's reached. */
     AI_MONTHLY_BUDGET: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0)),
+    /** US dollars per million tokens, for the budget. Defaults: gpt-6-luna on 2026-12-08. */
+    AI_PRICE_INPUT_PER_M: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.1)),
+    AI_PRICE_OUTPUT_PER_M: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.5)),
 
     // Push notifications (plan 15). expo = Expo Push Service; mock = record only; off = never send.
     // Default: expo in production, mock elsewhere. The token is needed only if push security is on in Expo.
@@ -160,7 +164,6 @@ export const envSchema = z
 
     if (env.AI_ENABLED) {
       if (!env.OPENAI_API_KEY) issue('OPENAI_API_KEY', 'is required when AI_ENABLED=true');
-      if (!env.OPENAI_MODEL) issue('OPENAI_MODEL', 'is required when AI_ENABLED=true');
       if (env.AI_MONTHLY_BUDGET <= 0) issue('AI_MONTHLY_BUDGET', 'must be > 0 when AI_ENABLED=true');
     }
     if (Boolean(env.EMAIL_USER) !== Boolean(env.EMAIL_APP_PASSWORD)) {

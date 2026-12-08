@@ -30,10 +30,12 @@ export function registerAiDocs(registry: OpenAPIRegistry) {
         ...authErrors,
         403: errorResponse('PLUS_REQUIRED or ACCOUNT_DISABLED.'),
         409: errorResponse('REQUEST_IN_PROGRESS for the same Idempotency-Key.'),
-        422: errorResponse('CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.'),
+        422: errorResponse(
+          "CONTENT_REJECTED (details.support = 'self-harm' when support should be offered) or IDEMPOTENCY_KEY_REUSED.",
+        ),
         429: errorResponse('QUOTA_EXCEEDED (details.resetAt) or rate limited. See Retry-After.'),
         503: errorResponse(
-          'FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.',
+          'FEATURE_DISABLED, AI_PAUSED (monthly AI budget reached; Retry-After = seconds to next month), provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.',
         ),
       },
     });

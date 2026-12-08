@@ -17,8 +17,9 @@ Status: Phase 1 (Foundation) per AGENTS.md §13. Dated 2026-12-04.
 | Tests       | Vitest 5, Supertest, mongodb-memory-server                                | Two suites: fast (no DB) and integration (real replica set).               |
 | Lint/format | ESLint 10 flat config + typescript-eslint strict-type-checked, Prettier 3 |                                                                            |
 
-Not installed yet (by design, no premature infrastructure): Socket.IO (Phase 3), RevenueCat/OpenAI SDKs
-(Phases 5–6), Redis/BullMQ (only if horizontal scale requires it).
+Not installed yet (by design, no premature infrastructure): Socket.IO (Phase 3), the RevenueCat SDK
+(Phase 5; the REST API is called directly), Redis/BullMQ (only if horizontal scale requires it). The `openai`
+SDK (Apache-2.0) is installed for Spark Coach (plan 16).
 
 ## Key decisions
 
@@ -38,7 +39,8 @@ Not installed yet (by design, no premature infrastructure): Socket.IO (Phase 3),
    rate limits key on the proxy address.
 7. **Providers fail closed.** Every integration (identity, storage, RevenueCat, AI, push) is an interface with a
    mock (dev/test, fictional data, no network) and a disabled adapter (production until a real adapter is
-   approved). AI is disabled unless `AI_ENABLED=true` with key, model and budget.
+   approved). AI is disabled unless `AI_ENABLED=true` with a key and a budget (plan 16: then OpenAI in any
+   environment; tests inject the mock).
 8. **Docs**: OpenAPI 3.1 at `/api/v1/openapi.json` and Swagger UI at `/api/v1/docs`, enabled by default outside
    production and refused in production config. `docs/openapi.json` is generated and checked in CI.
 9. **Request IDs**: inbound `X-Request-Id` accepted only if `[A-Za-z0-9._-]{8,64}`, otherwise a UUID. Echoed in
@@ -245,3 +247,11 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
 - **Service:** Expo Push Service via `expo-server-sdk` (`PUSH_PROVIDER`: `expo` by default in production, `mock` elsewhere, `off` to stop). `EXPO_ACCESS_TOKEN` only if push security is enabled in Expo. FCM V1 (Firebase) and APNs credentials live in EAS, not here.
 - **Render free plan:** the worker stops while the instance sleeps, so pushes due then go out when it wakes. Accepted until the upgrade before launch.
 - **Never used elsewhere:** no marketing, re-engagement or "someone liked you" pushes; push data is never used for analytics or AI. Collections deleted with the account.
+
+## Spark Coach on OpenAI (plan 16, 2026-12-08)
+
+- **Provider:** OpenAI Responses API through the official `openai` SDK (`src/integrations/openai/ai.openai.ts`), `OPENAI_MODEL` default `gpt-6-luna` (owner's choice). `store: false`; instructions and the member's text travel separately (the text is data, never instructions); strict JSON schema built from the Zod output schemas (`strictJsonSchema`: closed objects, every property required, length limits removed), then validated again with Zod; no tools, files, web search or conversation state; 350 output tokens; one SDK retry on 429/5xx/network, none on other 4xx; `insufficient_quota` is logged as "no credit" and not retried.
+- **Moderation:** OpenAI's free `/v1/moderations` (`omni-moderation-latest`, keeps no data) on the input before the call and on the answer after it. Any flag → `422 CONTENT_REJECTED` and the allowance isn't used; a self-harm category adds `details.support: 'self-harm'` so the app shows support (Samaritans) instead of "try rephrasing". Only category names are ever seen; nothing is stored.
+- **Budget:** `AI_MONTHLY_BUDGET` (US dollars) is enforced. Each call's tokens × `AI_PRICE_INPUT_PER_M` / `AI_PRICE_OUTPUT_PER_M` (defaults 0.10 / 0.50, gpt-6-luna on 2026-12-08; update them with the model) are added atomically to `ai_spend` (`_id` = `YYYY-MM` UTC; money and counts only). Once the month reaches the budget every request gets `503 AI_PAUSED` ("Spark Coach is resting until next month", `Retry-After` = seconds to the next month) before any allowance is reserved; one warning is logged per month. Moderation is free and not counted. Concurrent requests can overshoot by at most a few calls.
+- **What is sent:** only what the member typed into Spark Coach plus the shared interests in the request. Never name, ids, photos, age, gender, "Show me", self-identification, chat messages or location beyond the typed area. Logs keep feature, token counts, cost, model and generic failure reasons, never the text. OpenAI doesn't train on API data by default and keeps it up to 30 days for abuse monitoring.
+- **Where:** on only where `AI_ENABLED=true` and `OPENAI_API_KEY` is set. Render stays off until the owner has tried it and the privacy policy names OpenAI as a processor of Spark Coach text. Zero Data Retention needs OpenAI's approval; revisit before launch.

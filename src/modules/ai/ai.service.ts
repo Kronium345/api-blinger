@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { AiProvider } from '../../integrations/openai/ai.provider.js';
+import type { AiProvider, ModerationResult } from '../../integrations/openai/ai.provider.js';
+import { ProviderError } from '../../integrations/provider-errors.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError, ErrorCode } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
@@ -7,6 +8,7 @@ import { withTimeout } from '../../lib/with-timeout.js';
 import type { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { hashRequest, type UsageService } from '../usage/usage.service.js';
 import type { CurrentUser } from '../users/users.service.js';
+import { costMicros, secondsToNextMonth, spendMonth, type AiPrices, type AiSpendStore } from './ai-budget.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -74,6 +76,18 @@ const INSTRUCTIONS: Record<SparkCoachFeature, string> = {
 
 const PLUS_ONLY: ReadonlySet<SparkCoachFeature> = new Set(['date-planner']);
 
+/** OpenAI's self-harm categories (`self-harm`, `self-harm/intent`, `self-harm/instructions`). */
+function mentionsSelfHarm(check: ModerationResult): boolean {
+  return check.categories.some((c) => c.startsWith('self-harm') || c.startsWith('self_harm'));
+}
+
+/** A refusal; a self-harm flag points the app to its support message instead of "try rephrasing". */
+function rejected(message: string, check: ModerationResult): AppError {
+  return new AppError(422, ErrorCode.CONTENT_REJECTED, message, {
+    details: mentionsSelfHarm(check) ? { support: 'self-harm' } : undefined,
+  });
+}
+
 export function createAiService(deps: {
   provider: AiProvider;
   enabled: boolean;
@@ -83,6 +97,8 @@ export function createAiService(deps: {
   logger: Logger;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  /** Plan 16: a hard monthly cap in US dollars across all members. */
+  budget: { monthlyUsd: number; prices: AiPrices; spend: AiSpendStore };
 }) {
   const log = deps.logger.child({ component: 'spark-coach' });
 
@@ -109,6 +125,21 @@ export function createAiService(deps: {
         );
       }
 
+      // Monthly budget before the quota: a paused Coach never uses anyone's allowance.
+      const now = deps.clock.now();
+      const month = spendMonth(now);
+      if ((await deps.budget.spend.spentMicros(month)) >= deps.budget.monthlyUsd * 1_000_000) {
+        if (await deps.budget.spend.firstPauseFor(month, now)) {
+          log.warn(
+            { month, budgetUsd: deps.budget.monthlyUsd },
+            'Spark Coach paused: monthly AI budget reached',
+          );
+        }
+        throw new AppError(503, ErrorCode.AI_PAUSED, 'Spark Coach is resting until next month.', {
+          retryAfter: secondsToNextMonth(now),
+        });
+      }
+
       const reserved = await deps.usage.reserve({
         user,
         feature: 'ai',
@@ -128,7 +159,7 @@ export function createAiService(deps: {
         );
         if (inputCheck.flagged) {
           await deps.usage.release(reservation);
-          throw new AppError(422, ErrorCode.CONTENT_REJECTED, 'Spark Coach can’t help with that request.');
+          throw rejected('Spark Coach can’t help with that request.', inputCheck);
         }
 
         const result = await withTimeout(
@@ -142,6 +173,8 @@ export function createAiService(deps: {
           deps.timeoutMs ?? 30_000,
           'ai generate',
         );
+        const cost = costMicros(result.usage, deps.budget.prices);
+        await deps.budget.spend.add(month, cost);
 
         const outputCheck = await withTimeout(
           deps.provider.moderate(JSON.stringify(result.output)),
@@ -150,10 +183,9 @@ export function createAiService(deps: {
         );
         if (outputCheck.flagged) {
           await deps.usage.release(reservation);
-          throw new AppError(
-            422,
-            ErrorCode.CONTENT_REJECTED,
+          throw rejected(
             'Spark Coach couldn’t produce a suitable suggestion. Please try rephrasing.',
+            outputCheck,
           );
         }
 
@@ -166,6 +198,7 @@ export function createAiService(deps: {
             inputTokens: result.usage.inputTokens,
             outputTokens: result.usage.outputTokens,
             model: result.usage.model,
+            costMicros: cost,
           },
           'Spark Coach request completed',
         );
@@ -173,7 +206,13 @@ export function createAiService(deps: {
       } catch (error) {
         if (error instanceof AppError) throw error;
         await deps.usage.release(reservation); // provider failure is never charged
-        log.warn({ feature, errName: (error as Error).name }, 'Spark Coach provider failure');
+        // ProviderError messages are generic by design (no response bodies, keys or member text).
+        log.warn(
+          error instanceof ProviderError
+            ? { feature, kind: error.kind, reason: error.message }
+            : { feature, errName: (error as Error).name },
+          'Spark Coach provider failure',
+        );
         throw AppError.unavailable(
           'Spark Coach is busy right now. Your allowance was not used. Please try again.',
           30,

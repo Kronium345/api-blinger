@@ -502,6 +502,41 @@ describe('usage and Spark Coach', () => {
     expect(usage.body.data.quotas.sparkCoach.monthly.used).toBe(1);
   });
 
+  it('offers support instead of "rephrase" when self-harm is flagged, without charging', async () => {
+    const { app } = makeApp();
+    const res = await coach(app, 'fictional-ada', 'key-sh-0001', 'Fictional [[self-harm]] text').expect(422);
+    expect(res.body.error).toMatchObject({ code: 'CONTENT_REJECTED', details: { support: 'self-harm' } });
+    const other = await coach(app, 'fictional-ada', 'key-sh-0002', 'please [[flag]] this').expect(422);
+    expect(other.body.error.details).toBeUndefined();
+    const usage = await request(app).get('/api/v1/usage/me').set(as('fictional-ada')).expect(200);
+    expect(usage.body.data.quotas.sparkCoach.monthly.used).toBe(0);
+  });
+
+  it('pauses Spark Coach for everyone once the monthly budget is spent, without using allowances', async () => {
+    // 10 millionths of a dollar: the first mock call (about 30 + 50 tokens) uses it all.
+    const { app, ai, logLines } = makeApp({ AI_MONTHLY_BUDGET: '0.00001' });
+    await coach(app, 'fictional-ada', 'key-bud-0001').expect(200);
+    const spend = await database.connection.db!.collection('ai_spend').findOne({ _id: '2026-01' as never });
+    expect(spend).toMatchObject({ requests: 1 });
+    expect(Object.keys(spend!).sort()).toEqual(['_id', 'costMicros', 'createdAt', 'requests', 'updatedAt']);
+
+    const calls = ai.calls;
+    for (const [subject, key] of [
+      ['fictional-ada', 'key-bud-0002'],
+      ['fictional-grace', 'key-bud-0003'],
+    ] as const) {
+      const res = await coach(app, subject, key).expect(503);
+      expect(res.body.error.code).toBe('AI_PAUSED');
+      expect(res.body.error.message).toContain('resting until next month');
+      // 2026-01-15T12:00Z → 2026-02-01T00:00Z.
+      expect(res.headers['retry-after']).toBe(String(16.5 * 24 * 3600));
+    }
+    expect(ai.calls).toBe(calls);
+    expect(logLines.filter((l) => l.includes('monthly AI budget reached'))).toHaveLength(1);
+    const usage = await request(app).get('/api/v1/usage/me').set(as('fictional-grace')).expect(200);
+    expect(usage.body.data.quotas.sparkCoach.monthly.used).toBe(0);
+  });
+
   it('gives Plus 40/month with at most 8/day, and keeps AI date ideas Plus-only', async () => {
     const { app, revenueCat } = makeApp();
     const plan = {

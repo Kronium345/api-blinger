@@ -72,7 +72,9 @@ export function createMockAiProvider(
       });
     },
     moderate(text) {
-      // Fictional rule for tests only: the marker word triggers a flag.
+      // Fictional rules for tests only: marker words trigger a flag.
+      if (text.includes('[[self-harm]]'))
+        return Promise.resolve({ flagged: true, categories: ['self-harm/intent'] });
       const flagged = text.includes('[[flag]]');
       return Promise.resolve({ flagged, categories: flagged ? ['test'] : [] });
     },

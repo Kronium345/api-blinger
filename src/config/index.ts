@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { parseEnv, type Env } from './env.js';
 
+/** Spark Coach's model when OPENAI_MODEL is unset (owner's choice, plan 16). */
+export const DEFAULT_AI_MODEL = 'gpt-6-luna';
+
 export { ConfigError, parseEnv, type Env } from './env.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -75,7 +78,14 @@ export interface AppConfig {
     projectId: string | undefined;
     allowedAppIds: string[];
   };
-  ai: { enabled: boolean; model: string | undefined; monthlyBudget: number };
+  ai: {
+    enabled: boolean;
+    model: string;
+    /** US dollars a calendar month (UTC). */
+    monthlyBudget: number;
+    /** US dollars per million tokens. */
+    prices: { inputPerM: number; outputPerM: number };
+  };
   storage: { configured: boolean; bucket: string | undefined };
   mail: {
     /** none = email sign-in is off (503). */
@@ -173,7 +183,12 @@ export function buildConfig(env: Env): AppConfig {
       projectId: env.REVENUECAT_PROJECT_ID,
       allowedAppIds: env.REVENUECAT_ALLOWED_APP_IDS,
     },
-    ai: { enabled: env.AI_ENABLED, model: env.OPENAI_MODEL, monthlyBudget: env.AI_MONTHLY_BUDGET },
+    ai: {
+      enabled: env.AI_ENABLED,
+      model: env.OPENAI_MODEL ?? DEFAULT_AI_MODEL,
+      monthlyBudget: env.AI_MONTHLY_BUDGET,
+      prices: { inputPerM: env.AI_PRICE_INPUT_PER_M, outputPerM: env.AI_PRICE_OUTPUT_PER_M },
+    },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
     mail: {
       // Like api-oq-agile-athletes: setting EMAIL_USER and EMAIL_APP_PASSWORD is enough to use Gmail.

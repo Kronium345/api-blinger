@@ -2,7 +2,7 @@ import { trusted, type Connection } from 'mongoose';
 import type { AppConfig } from './config/index.js';
 import type { DatabaseHealth } from './database/mongo.js';
 import { createModels, type Models } from './database/models.js';
-import { createMockAiProvider } from './integrations/openai/ai.mock.js';
+import { createOpenAiProvider } from './integrations/openai/ai.openai.js';
 import { disabledAiProvider, type AiProvider } from './integrations/openai/ai.provider.js';
 import { createExpoPushProvider } from './integrations/expo/push.expo.js';
 import { createMockPushProvider } from './integrations/expo/push.mock.js';
@@ -18,6 +18,7 @@ import { disabledStorageProvider, type StorageProvider } from './integrations/st
 import { createOutboxWorker, type OutboxWorker } from './jobs/outbox.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import type { Logger } from './lib/logger.js';
+import { createAiSpendStore } from './modules/ai/ai-budget.js';
 import { createAiService, type AiService } from './modules/ai/ai.service.js';
 import {
   createJwksAccessTokenVerifier,
@@ -113,7 +114,7 @@ export interface AppDependencies {
  * Provider wiring. A live adapter is used only when its credentials are configured; otherwise:
  *  - development/test: in-memory mocks (fictional data, no network, no spend);
  *  - production: disabled adapters that fail closed.
- * There is no live AI adapter yet: AI stays mocked (dev) or disabled (production) until approved.
+ * AI (plan 16) is OpenAI only when AI_ENABLED and a key is set, in any environment; tests inject the mock.
  */
 export function createProviders(config: AppConfig, clock: Clock = systemClock): Providers {
   const prod = config.isProduction;
@@ -187,7 +188,10 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
     revenueCat,
     identity,
     storage: prod ? disabledStorageProvider : createMockStorageProvider(clock),
-    ai: !prod && config.ai.enabled ? createMockAiProvider() : disabledAiProvider,
+    ai:
+      config.ai.enabled && config.secrets.OPENAI_API_KEY
+        ? createOpenAiProvider({ apiKey: config.secrets.OPENAI_API_KEY, model: config.ai.model })
+        : disabledAiProvider,
     push:
       config.push.provider === 'expo'
         ? createExpoPushProvider({ accessToken: config.secrets.EXPO_ACCESS_TOKEN })
@@ -303,6 +307,11 @@ export function createServices(deps: {
     subscriptions,
     clock,
     logger,
+    budget: {
+      monthlyUsd: config.ai.monthlyBudget,
+      prices: config.ai.prices,
+      spend: createAiSpendStore(models.AiSpend),
+    },
   });
   const webhook = createRevenueCatWebhookService({
     models,

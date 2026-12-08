@@ -6505,7 +6505,7 @@
             }
           },
           "422": {
-            "description": "CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.",
+            "description": "CONTENT_REJECTED (details.support = 'self-harm' when support should be offered) or IDEMPOTENCY_KEY_REUSED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6525,7 +6525,7 @@
             }
           },
           "503": {
-            "description": "FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "description": "FEATURE_DISABLED, AI_PAUSED (monthly AI budget reached; Retry-After = seconds to next month), provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6671,7 +6671,7 @@
             }
           },
           "422": {
-            "description": "CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.",
+            "description": "CONTENT_REJECTED (details.support = 'self-harm' when support should be offered) or IDEMPOTENCY_KEY_REUSED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6691,7 +6691,7 @@
             }
           },
           "503": {
-            "description": "FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "description": "FEATURE_DISABLED, AI_PAUSED (monthly AI budget reached; Retry-After = seconds to next month), provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6884,7 +6884,7 @@
             }
           },
           "422": {
-            "description": "CONTENT_REJECTED or IDEMPOTENCY_KEY_REUSED.",
+            "description": "CONTENT_REJECTED (details.support = 'self-harm' when support should be offered) or IDEMPOTENCY_KEY_REUSED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6904,7 +6904,7 @@
             }
           },
           "503": {
-            "description": "FEATURE_DISABLED, provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "description": "FEATURE_DISABLED, AI_PAUSED (monthly AI budget reached; Retry-After = seconds to next month), provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
             "content": {
               "application/json": {
                 "schema": {

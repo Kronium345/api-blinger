@@ -25,6 +25,8 @@ services:
         value: '1'
       - key: AI_ENABLED
         value: 'false'
+      # Plan 16: Spark Coach on OpenAI stays off until the privacy policy names OpenAI. To turn it on, set
+      # AI_ENABLED=true and, in the dashboard, OPENAI_API_KEY and AI_MONTHLY_BUDGET (OPENAI_MODEL optional).
       - key: REVENUECAT_ENVIRONMENT
         value: sandbox
       # PORT is injected by Render; the app reads it. API docs are off in production by default.

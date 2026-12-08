@@ -55,15 +55,14 @@ describe('config', () => {
 
   it('treats empty strings as unset', () => {
     const config = loadConfig({ ...base, OPENAI_MODEL: '', PUBLIC_API_URL: '' });
-    expect(config.ai.model).toBeUndefined();
+    expect(config.ai.model).toBe('gpt-6-luna');
     expect(config.publicApiUrl).toBeUndefined();
   });
 
-  it('fails closed when AI is enabled without key, model and budget', () => {
+  it('fails closed when AI is enabled without a key and a budget', () => {
     expect(problems({ ...base, AI_ENABLED: 'true' })).toEqual(
       expect.arrayContaining([
         expect.stringContaining('OPENAI_API_KEY'),
-        expect.stringContaining('OPENAI_MODEL'),
         expect.stringContaining('AI_MONTHLY_BUDGET'),
       ]),
     );

@@ -28,6 +28,7 @@ import { blockSchema, reportSchema } from '../modules/safety/safety.model.js';
 import { subscriptionSchema } from '../modules/subscriptions/subscription.model.js';
 import { usageCounterSchema, usageOperationSchema } from '../modules/usage/usage.model.js';
 import { userSchema } from '../modules/users/user.model.js';
+import { aiSpendSchema } from '../modules/ai/ai-spend.model.js';
 import { billingEventSchema } from '../modules/webhooks/billing-event.model.js';
 
 function register(connection: Connection) {
@@ -73,6 +74,8 @@ function register(connection: Connection) {
     PushDevice: connection.model('PushDevice', pushDeviceSchema, 'push_devices'),
     NotificationPrefs: connection.model('NotificationPrefs', notificationPrefsSchema, 'notification_prefs'),
     PushThrottle: connection.model('PushThrottle', pushThrottleSchema, 'push_throttle'),
+    // Plan 16: Spark Coach's spend per month (money and counts only).
+    AiSpend: connection.model('AiSpend', aiSpendSchema, 'ai_spend'),
   };
 }
 
