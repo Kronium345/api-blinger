@@ -59,6 +59,18 @@ services:
         sync: false
       - key: EMAIL_APP_PASSWORD
         sync: false
+      # Plan 19: the welcome email through Upstash QStash (Upstash console › QStash). All four in the dashboard;
+      # PUBLIC_API_URL must be this service's https URL, which QStash calls back.
+      - key: QSTASH_URL
+        sync: false
+      - key: QSTASH_TOKEN
+        sync: false
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
+      - key: WELCOME_EMAIL_LOGO_URL
+        value: https://blinger.expo.app/email/welcome-header.png
       # App Review account: this address signs in with this password (10+ characters). Rotate after review.
       - key: REVIEW_EMAIL
         sync: false

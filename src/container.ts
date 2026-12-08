@@ -29,6 +29,13 @@ import {
   disabledAccessTokenVerifier,
   type AccessTokenVerifier,
 } from './modules/auth/access-token.js';
+import {
+  WELCOME_EMAIL_JOB,
+  createQstashPublisher,
+  createWelcomeService,
+  type WelcomePublisher,
+  type WelcomeService,
+} from './modules/welcome/welcome.service.js';
 import { createLogMailer, createGmailMailer, type Mailer } from './lib/mailer/mailer.js';
 import { createAuthService, type AuthService } from './modules/auth/auth.service.js';
 import { createMockIdentityProvider } from './modules/auth/identity-provider.mock.js';
@@ -104,6 +111,8 @@ export interface Services {
   ai: AiService;
   /** Plan 18: whether Spark Coach may answer this request. */
   regionCheck: RegionCheck;
+  /** Plan 19: the welcome email (QStash or direct). */
+  welcome: WelcomeService;
   webhook: RevenueCatWebhookService;
   worker: OutboxWorker;
 }
@@ -247,9 +256,12 @@ export function createServices(deps: {
   mailer?: Mailer | null;
   /** Tests pass a scripted face counter; otherwise YuNet when FACE_CHECK=on. */
   faceCounter?: FaceCounter | null;
+  /** Tests pass a fake QStash publisher; otherwise QStash when QSTASH_TOKEN is set (plan 19). */
+  welcomePublisher?: WelcomePublisher | null;
 }): Services {
   const { config, providers, clock, logger } = deps;
   const models = createModels(deps.connection);
+  const mailer = deps.mailer !== undefined ? deps.mailer : mailerFor(config, logger);
   const bans = createBanList({ models, secret: config.moderation.hashSecret });
   const users = createUsersService({ models, clock, bans });
   const auth = createAuthService({
@@ -261,7 +273,7 @@ export function createServices(deps: {
     refreshTtlDays: config.sessions.refreshTokenTtlDays,
     clock,
     logger,
-    mailer: deps.mailer !== undefined ? deps.mailer : mailerFor(config, logger),
+    mailer,
     review: { email: config.mail.reviewEmail, password: config.secrets.REVIEW_PASSWORD },
     bcryptCost: config.sessions.bcryptCost,
     bans,
@@ -274,6 +286,20 @@ export function createServices(deps: {
     logger,
   });
   const usage = createUsageService({ models, subscriptions, clock });
+  const welcome = createWelcomeService({
+    models,
+    clock,
+    logger,
+    mailer,
+    config,
+    publisher:
+      deps.welcomePublisher !== undefined ? deps.welcomePublisher : createQstashPublisher(config.qstash),
+  });
+  if (welcome.viaQstash) logger.info('Welcome email: delivered through QStash');
+  else
+    logger.info(
+      'Welcome email: sent directly (QStash needs QSTASH_TOKEN, signing keys and a public https PUBLIC_API_URL)',
+    );
   const profiles = createProfilesService({ models, clock, fixturesAllowed: config.fixturesAllowed });
   const consent = createConsentService({ models, clock });
   const photoStorage = createGridFsPhotoStorage(deps.connection);
@@ -364,6 +390,7 @@ export function createServices(deps: {
     handlers: {
       [RECONCILE_JOB]: (payload) => webhook.reconcile(payload),
       ...notifications.handlers,
+      [WELCOME_EMAIL_JOB]: (payload) => welcome.handleJob(payload),
       [DELETE_USER_JOB]: async (payload) => {
         // Photos first: idempotent, so a retried job is safe even after the account is marked deleted.
         await photos.deleteAllFor(String(payload.userId));
@@ -382,6 +409,7 @@ export function createServices(deps: {
   }
   const regionCheck = createRegionCheck({ regions: config.ai.regions, geo: providers.geo });
   return {
+    welcome,
     models,
     users,
     dataExport,

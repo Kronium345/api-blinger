@@ -298,3 +298,23 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
     development builds with the simulated store get `region-unknown` under `enforce`.
 - **Stores:** Blinger is removed from China mainland, Hong Kong, Macao and the other unsupported countries in App
   Store Connect and Play Console (owner's decision); the server check is the backstop for travellers.
+
+## Welcome email (plan 19)
+
+- **One email, once:** after onboarding first saves the profile (`pending` → `active`), the same transaction queues
+  outbox job `welcome-email` with key `welcome:<userId>`. Profile edits never queue another; under-18s never reach
+  that save. `users.welcomeEmailSentAt` is claimed before sending and released if sending fails, so retries and
+  QStash redeliveries never send twice. The data export shows the date.
+- **Delivery through QStash** (owner's decision 2026-12-08, as in api-oq-agile-athletes): the worker publishes
+  `{ userId }` with `deduplicationId` `welcome-<userId>` to `POST {PUBLIC_API_URL}/api/v1/jobs/welcome-email`.
+  That route sits before the JSON parser and rate limiter, verifies `Upstash-Signature` (current or next key)
+  against the raw body and the exact URL, then sends through the Gmail mailer. 404 without signing keys, 401 for
+  a bad signature, 500 on a send failure (QStash retries). Without `QSTASH_TOKEN`, signing keys or a public https
+  `PUBLIC_API_URL` (local development), the worker sends directly.
+- **Data:** QStash sees only the user id. The address (`verifiedEmail`, incl. Apple private relay) and first name
+  are read at send time; nothing is sent if the account is no longer active, has no address, or is a fixture.
+  Logs carry the user id and outcome only.
+- **Content:** subject "Welcome to Blinger", preview text without "dating"; first name (escaped), how Blinger
+  works, support and privacy links; no profile details, prices or marketing. The header image is
+  `WELCOME_EMAIL_LOGO_URL` (https only), rendered from the brand geometry in blinger and served by its web build.
+  No other emails without a new plan; `WELCOME_EMAIL_ENABLED=false` switches it off.

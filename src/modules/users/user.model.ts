@@ -15,6 +15,8 @@ export const userSchema = new Schema(
     providerIssuer: { type: String, required: true, select: false },
     providerSubject: { type: String, required: true, select: false },
     verifiedEmail: { type: String, select: false },
+    /** Plan 19: when the one welcome email was sent (claimed before sending, released on failure). */
+    welcomeEmailSentAt: { type: Date },
     /** Email accounts only: bcrypt hash. Never selected by default, logged or returned. */
     passwordHash: { type: String, select: false },
     billingId: { type: String, required: true, unique: true, default: () => randomUUID() },

@@ -158,6 +158,13 @@ export const envSchema = z
     // Gmail through nodemailer, as in api-oq-agile-athletes: the account and a Google app password.
     EMAIL_USER: z.preprocess(emptyToUndefined, z.email().optional()),
     EMAIL_APP_PASSWORD: optionalString,
+    // Plan 19: the welcome email, delivered through Upstash QStash (as in api-oq-agile-athletes).
+    QSTASH_URL: optionalUrl,
+    QSTASH_TOKEN: optionalString,
+    QSTASH_CURRENT_SIGNING_KEY: optionalString,
+    QSTASH_NEXT_SIGNING_KEY: optionalString,
+    WELCOME_EMAIL_ENABLED: bool(true),
+    WELCOME_EMAIL_LOGO_URL: optionalUrl,
     // App Review account: this one address signs in with this password (no sign-up, no email sent).
     REVIEW_EMAIL: z.preprocess(emptyToUndefined, z.email().optional()),
     REVIEW_PASSWORD: z.preprocess(
@@ -185,6 +192,18 @@ export const envSchema = z
     }
     if (Boolean(env.REVIEW_EMAIL) !== Boolean(env.REVIEW_PASSWORD)) {
       issue('REVIEW_PASSWORD', 'REVIEW_EMAIL and REVIEW_PASSWORD must be set together');
+    }
+    if (Boolean(env.QSTASH_CURRENT_SIGNING_KEY) !== Boolean(env.QSTASH_NEXT_SIGNING_KEY)) {
+      issue(
+        'QSTASH_NEXT_SIGNING_KEY',
+        'QSTASH_CURRENT_SIGNING_KEY and QSTASH_NEXT_SIGNING_KEY must be set together',
+      );
+    }
+    if (env.NODE_ENV === 'production' && env.QSTASH_TOKEN && !env.QSTASH_CURRENT_SIGNING_KEY) {
+      issue('QSTASH_CURRENT_SIGNING_KEY', 'QSTASH_TOKEN in production needs both QStash signing keys');
+    }
+    if (env.WELCOME_EMAIL_LOGO_URL !== undefined && !env.WELCOME_EMAIL_LOGO_URL.startsWith('https://')) {
+      issue('WELCOME_EMAIL_LOGO_URL', 'must be an https URL');
     }
     if (env.NODE_ENV === 'production' && env.AI_REGION_TEST_IP !== undefined) {
       issue('AI_REGION_TEST_IP', 'must not be set in production');

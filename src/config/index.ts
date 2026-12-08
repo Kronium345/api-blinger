@@ -94,6 +94,13 @@ export interface AppConfig {
     };
   };
   storage: { configured: boolean; bucket: string | undefined };
+  /** Plan 19: QStash delivers the welcome email; signing keys verify its calls to /jobs/welcome-email. */
+  qstash: {
+    url: string;
+    token: string | undefined;
+    signingKeys: { current: string; next: string } | undefined;
+  };
+  welcomeEmail: { enabled: boolean; logoUrl: string | undefined };
   mail: {
     /** none = email sign-in is off (503). */
     transport: 'gmail' | 'log' | 'none';
@@ -203,6 +210,15 @@ export function buildConfig(env: Env): AppConfig {
       },
     },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
+    qstash: {
+      url: env.QSTASH_URL ?? 'https://qstash-eu-central-1.upstash.io',
+      token: env.QSTASH_TOKEN,
+      signingKeys:
+        env.QSTASH_CURRENT_SIGNING_KEY && env.QSTASH_NEXT_SIGNING_KEY
+          ? { current: env.QSTASH_CURRENT_SIGNING_KEY, next: env.QSTASH_NEXT_SIGNING_KEY }
+          : undefined,
+    },
+    welcomeEmail: { enabled: env.WELCOME_EMAIL_ENABLED, logoUrl: env.WELCOME_EMAIL_LOGO_URL },
     mail: {
       // Like api-oq-agile-athletes: setting EMAIL_USER and EMAIL_APP_PASSWORD is enough to use Gmail.
       transport: env.MAIL_TRANSPORT ?? (env.EMAIL_USER ? 'gmail' : isProduction ? 'none' : 'log'),

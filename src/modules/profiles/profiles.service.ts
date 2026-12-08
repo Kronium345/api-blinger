@@ -1,3 +1,5 @@
+import { enqueue } from '../../jobs/outbox.js';
+import { WELCOME_EMAIL_JOB } from '../welcome/welcome.service.js';
 import type { ClientSession } from 'mongoose';
 import type { Models } from '../../database/models.js';
 import type { Clock } from '../../lib/clock.js';
@@ -300,11 +302,20 @@ export function createProfilesService(deps: { models: Models; clock: Clock; fixt
             );
           }
           if (user.status === 'pending') {
-            await models.User.updateOne(
+            const activated = await models.User.updateOne(
               { _id: user.id, status: 'pending' },
               { $set: { status: 'active', 'adultEligibility.method': 'self-declared' } },
               { session },
             );
+            // Plan 19: the one welcome email, queued with the save so it can't be lost or sent twice.
+            if (activated.modifiedCount === 1) {
+              await enqueue(
+                models,
+                { key: `welcome:${user.id}`, type: WELCOME_EMAIL_JOB, payload: { userId: user.id } },
+                now,
+                session,
+              );
+            }
           }
         });
       } finally {

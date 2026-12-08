@@ -1,3 +1,4 @@
+import { welcomeJobsRouter } from './modules/welcome/welcome.routes.js';
 import express, { Router, type Express, type RequestHandler } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import type { AppDependencies } from './container.js';
@@ -111,6 +112,8 @@ export function createApp(deps: AppDependencies): Express {
   v1.use(safetyRouter({ safety: services.safety, auth }));
   v1.use(moderationRouter({ moderation: services.moderation, auth: authAllowSuspended }));
   v1.use(notificationsRouter({ notifications: services.notifications, auth: authAllowSuspended }));
+  // Plan 19: QStash's signed call, before /api/v1's JSON parser and rate limiter (the signature covers the raw body).
+  app.use('/api/v1/jobs', welcomeJobsRouter({ welcome: services.welcome }));
   app.use('/api/v1', v1);
 
   app.get('/', (_req, res) => {

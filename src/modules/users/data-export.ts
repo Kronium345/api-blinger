@@ -35,7 +35,7 @@ const README = `Your Blinger data
 
 data.json holds everything Blinger keeps about you, in these sections:
 
-- account: when you joined, how you sign in, your account status.
+- account: when you joined, how you sign in, your account status, and when we sent your one welcome email.
 - profile: what you entered in onboarding and Edit profile. Your birth date and "Show me" are private to you.
 - agreements and consents: what you accepted or agreed to, with versions and dates.
 - selfIdentification: how you identify, only if you chose to share it.
@@ -111,6 +111,7 @@ export function createDataExport(deps: {
         verifiedEmail: 1,
         adultEligibility: 1,
         billingId: 1,
+        welcomeEmailSentAt: 1,
       }).lean<{
         status: string;
         createdAt?: Date;
@@ -118,6 +119,7 @@ export function createDataExport(deps: {
         verifiedEmail?: string;
         adultEligibility?: { status?: string; verifiedAt?: Date };
         billingId: string;
+        welcomeEmailSentAt?: Date;
       } | null>();
       if (!user) throw new Error('export: user not found');
 
@@ -350,6 +352,7 @@ export function createDataExport(deps: {
           status: user.status,
           joinedAt: iso(user.createdAt),
           adultCheck: user.adultEligibility?.status ?? 'unverified',
+          welcomeEmailSentAt: user.welcomeEmailSentAt ? iso(user.welcomeEmailSentAt) : null,
         },
         profile: profile
           ? {
