@@ -9,8 +9,8 @@ services:
     plan: free # free instances sleep when idle (cold start on first request); upgrade before launch
     region: frankfurt # closest Render region to UK/EU users (AGENTS.md §3: UK/EU hosting)
     # Plan 18: the DB-IP country file for the Spark Coach region check, refreshed on every build. A failed
-    # download doesn't fail the build; with AI_ENABLED=true a missing file stops startup instead.
-    buildCommand: npm ci --include=dev && npm run build && (npm run geo:update || echo "geo:update failed")
+    # download fails the build, so Render keeps the running version instead of deploying one that can't start.
+    buildCommand: npm ci --include=dev && npm run build && npm run geo:update
     startCommand: npm start
     # Readiness, not liveness: a new deploy only receives traffic once MongoDB answers a ping.
     healthCheckPath: /health/ready

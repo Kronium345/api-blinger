@@ -11,3 +11,6 @@ docs
 *.log
 Dockerfile
 docker-compose.yml
+# A local country file is never baked in; the image downloads its own.
+data/*.mmdb
+data/*.tmp
