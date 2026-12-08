@@ -50,7 +50,7 @@ const ROUTE = `${PUBLIC}/api/v1/jobs/welcome-email`;
 
 function makeApp(options: { env?: Record<string, string>; qstash?: boolean; mailer?: Mailer | null } = {}) {
   const clock = fixedClock('2026-01-15T12:00:00.000Z');
-  const qstashEnv = options.qstash
+  const qstashEnv: Record<string, string> = options.qstash
     ? {
         PUBLIC_API_URL: PUBLIC,
         QSTASH_TOKEN: 'fictional-token',
