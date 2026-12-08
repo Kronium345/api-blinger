@@ -91,7 +91,14 @@ export function createApp(deps: AppDependencies): Express {
 
   v1.use(webhooksRouter({ webhook: services.webhook }));
   v1.use(authRouter({ auth: services.auth }));
-  v1.use(usersRouter({ users: services.users, clock: deps.clock, auth: authAllowSuspended }));
+  v1.use(
+    usersRouter({
+      users: services.users,
+      dataExport: services.dataExport,
+      clock: deps.clock,
+      auth: authAllowSuspended,
+    }),
+  );
   v1.use(subscriptionsRouter({ subscriptions: services.subscriptions, auth }));
   v1.use(usageRouter({ usage: services.usage, auth }));
   v1.use(aiRouter({ ai: services.ai, auth }));

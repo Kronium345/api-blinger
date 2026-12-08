@@ -3,8 +3,8 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Self-identification is special category data. Only the consent module, the model registry and
- * account deletion may refer to it: discovery, matching, Spark Coach, profiles, webhooks, jobs and
+ * Self-identification is special category data. Only the consent module, the model registry,
+ * account deletion and the member's own data export (plan 17, right of access) may refer to it: discovery, matching, Spark Coach, profiles, webhooks, jobs and
  * logging must never read it. This test fails if any other source file mentions the model.
  */
 const ALLOWED = new Set([
@@ -14,6 +14,8 @@ const ALLOWED = new Set([
   'src/modules/consent/consent.routes.ts',
   'src/modules/consent/consent.openapi.ts',
   'src/modules/users/users.service.ts',
+  // Plan 17: the member's own copy in "Download your data"; never anyone else's.
+  'src/modules/users/data-export.ts',
 ]);
 
 function files(dir: string): string[] {
@@ -24,7 +26,7 @@ function files(dir: string): string[] {
 }
 
 describe('self-identification isolation', () => {
-  it('is referenced only by the consent module, the model registry and account deletion', () => {
+  it('is referenced only by the consent module, the model registry, account deletion and the export', () => {
     const offenders = files('src')
       .map((path) => relative('.', path).split(sep).join('/'))
       .filter((path) => !ALLOWED.has(path))

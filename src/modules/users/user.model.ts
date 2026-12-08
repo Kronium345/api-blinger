@@ -33,3 +33,13 @@ export const userSchema = new Schema(
 userSchema.index({ providerIssuer: 1, providerSubject: 1 }, { unique: true });
 
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: string };
+
+/** Plan 17: when a member may next download their data (one export an hour). `_id` = userId. */
+export const exportRequestSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    until: { type: Date, required: true },
+  },
+  { strict: 'throw', versionKey: false },
+);
+exportRequestSchema.index({ until: 1 }, { expireAfterSeconds: 0 });

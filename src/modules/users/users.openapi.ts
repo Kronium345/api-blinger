@@ -58,4 +58,26 @@ export function registerUsersDocs(registry: OpenAPIRegistry) {
       401: errorResponse('UNAUTHENTICATED, or REAUTH_REQUIRED when the sign-in is not recent.'),
     },
   });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/users/me/export',
+    tags: ['Account'],
+    summary: 'Download your data (ZIP)',
+    description:
+      'Plan 17. Requires a sign-in from the last 10 minutes; once an hour per member; suspended members included. ' +
+      'Returns a ZIP with data.json (account, profile, agreements, consents, self-identification, photos, likes made, ' +
+      'active matches with both sides of each conversation, blocks and reports made, moderation decisions and appeals, ' +
+      'lapses, subscription, usage, notification switches), README.txt and photos/N.jpg. Other members appear only by first name.',
+    security: bearer,
+    responses: {
+      200: {
+        description: 'The ZIP file (Content-Disposition: attachment).',
+        content: { 'application/zip': { schema: z.string().openapi({ format: 'binary' }) } },
+      },
+      ...authErrors,
+      401: errorResponse('UNAUTHENTICATED, or REAUTH_REQUIRED when the sign-in is not recent.'),
+      429: errorResponse('RATE_LIMITED: one export an hour. See Retry-After.'),
+    },
+  });
 }

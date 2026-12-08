@@ -43,6 +43,7 @@ import { createConsentService, type ConsentService } from './modules/consent/con
 import { createMatchExpiry, type MatchExpiry } from './modules/matches/match-expiry.js';
 import { createMatchesService, type MatchesService } from './modules/matches/matches.service.js';
 import { createGridFsPhotoStorage } from './modules/photos/photo-storage.js';
+import { createDataExport, type DataExportService } from './modules/users/data-export.js';
 import { createYuNetFaceCounter, type FaceCounter } from './modules/photos/face-counter.js';
 import { createPhotosService, type PhotosService } from './modules/photos/photos.service.js';
 import { createMatchingService, type MatchingService } from './modules/matching/matching.service.js';
@@ -92,6 +93,7 @@ export interface Services {
   photos: PhotosService;
   moderation: ModerationService;
   notifications: NotificationsService;
+  dataExport: DataExportService;
   bans: BanList;
   safety: SafetyService;
   ai: AiService;
@@ -254,9 +256,11 @@ export function createServices(deps: {
   const usage = createUsageService({ models, subscriptions, clock });
   const profiles = createProfilesService({ models, clock, fixturesAllowed: config.fixturesAllowed });
   const consent = createConsentService({ models, clock });
+  const photoStorage = createGridFsPhotoStorage(deps.connection);
+  const dataExport = createDataExport({ models, clock, readPhoto: (id) => photoStorage.stream(id) });
   const photos = createPhotosService({
     models,
-    storage: createGridFsPhotoStorage(deps.connection),
+    storage: photoStorage,
     profiles,
     clock,
     logger,
@@ -353,6 +357,7 @@ export function createServices(deps: {
   return {
     models,
     users,
+    dataExport,
     auth,
     subscriptions,
     usage,

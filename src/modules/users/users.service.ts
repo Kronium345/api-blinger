@@ -218,6 +218,7 @@ export function createUsersService(deps: { models: Models; clock: Clock; bans?: 
       await models.PushDevice.deleteMany({ userId });
       await models.NotificationPrefs.deleteOne({ _id: userId });
       await models.PushThrottle.deleteMany({ userId });
+      await models.ExportRequest.deleteOne({ _id: userId });
       const active = await models.Match.find(
         { $or: [{ userA: userId }, { userB: userId }], endedAt: null },
         '_id',
