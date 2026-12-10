@@ -77,6 +77,8 @@ export interface AppConfig {
     environment: Env['REVENUECAT_ENVIRONMENT'];
     projectId: string | undefined;
     allowedAppIds: string[];
+    /** REVIEW_EMAIL plus REVENUECAT_SANDBOX_TESTERS. */
+    sandboxTesterEmails: string[];
   };
   ai: {
     enabled: boolean;
@@ -196,6 +198,10 @@ export function buildConfig(env: Env): AppConfig {
       environment: env.REVENUECAT_ENVIRONMENT,
       projectId: env.REVENUECAT_PROJECT_ID,
       allowedAppIds: env.REVENUECAT_ALLOWED_APP_IDS,
+      sandboxTesterEmails: [
+        ...(env.REVIEW_EMAIL ? [env.REVIEW_EMAIL] : []),
+        ...env.REVENUECAT_SANDBOX_TESTERS,
+      ],
     },
     ai: {
       enabled: env.AI_ENABLED,

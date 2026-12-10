@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import {
   fictionalPlusSubscription,
 } from '../../src/integrations/revenuecat/revenuecat.mock.js';
 import { fixedClock } from '../../src/lib/clock.js';
+import { createSubscriptionsService } from '../../src/modules/subscriptions/subscriptions.service.js';
 import { captureLogger, testConfig } from '../helpers/test-app.js';
 
 /**
@@ -689,5 +691,72 @@ describe('DELETE /users/me', () => {
     const fresh = await me(app, 'fictional-ada');
     expect(fresh.id).not.toBe(ada.id);
     expect(fresh.billingId).not.toBe(ada.billingId);
+  });
+});
+
+describe('sandbox purchases on a production server (App Review and named testers only)', () => {
+  const ends = new Date('2026-02-15T00:00:00Z');
+
+  function setup(testers: string[]) {
+    const clock = fixedClock('2026-01-15T12:00:00.000Z');
+    const models = createModels(database.connection);
+    const revenueCat = createMockRevenueCatProvider('production', clock);
+    const service = createSubscriptionsService({
+      models,
+      revenueCat,
+      environment: 'production',
+      sandboxTesterEmails: testers,
+      clock,
+      logger: captureLogger().logger,
+    });
+    const user = async (email: string | null) => {
+      const created = await models.User.create({
+        providerIssuer: 'email',
+        providerSubject: `FICTIONAL-${randomUUID()}`,
+        ...(email ? { verifiedEmail: email } : {}),
+      });
+      return created.billingId;
+    };
+    return { service, revenueCat, user };
+  }
+
+  it('lets the review account and listed testers use App Store and Play sandbox purchases', async () => {
+    const { service, revenueCat, user } = setup(['Reviewer@Example.invalid', 'tester@example.invalid']);
+    const reviewer = await user('reviewer@example.invalid'); // matched case-insensitively
+    const tester = await user('tester@example.invalid');
+    revenueCat.setSubscriptions(reviewer, [fictionalPlusSubscription({ currentPeriodEndsAt: ends })]);
+    revenueCat.setSubscriptions(tester, [
+      fictionalPlusSubscription({ currentPeriodEndsAt: ends, store: 'play_store' }),
+    ]);
+    expect((await service.refresh(reviewer, 'sync')).plan).toBe('plus');
+    expect((await service.refresh(tester, 'sync')).plan).toBe('plus');
+  });
+
+  it('never gives anyone else Plus from a sandbox purchase', async () => {
+    const { service, revenueCat, user } = setup(['reviewer@example.invalid']);
+    const member = await user('someone@example.invalid');
+    const noEmail = await user(null);
+    for (const billingId of [member, noEmail]) {
+      revenueCat.setSubscriptions(billingId, [fictionalPlusSubscription({ currentPeriodEndsAt: ends })]);
+      expect((await service.refresh(billingId, 'sync')).plan).toBe('free');
+    }
+  });
+
+  it('never counts RevenueCat Test Store purchases, even for a tester', async () => {
+    const { service, revenueCat, user } = setup(['reviewer@example.invalid']);
+    const reviewer = await user('reviewer@example.invalid');
+    revenueCat.setSubscriptions(reviewer, [
+      fictionalPlusSubscription({ currentPeriodEndsAt: ends, store: 'test_store' }),
+    ]);
+    expect((await service.refresh(reviewer, 'sync')).plan).toBe('free');
+  });
+
+  it('still counts real production purchases for everyone', async () => {
+    const { service, revenueCat, user } = setup([]);
+    const member = await user('someone-else@example.invalid');
+    revenueCat.setSubscriptions(member, [
+      fictionalPlusSubscription({ currentPeriodEndsAt: ends, environment: 'production' }),
+    ]);
+    expect((await service.refresh(member, 'sync')).plan).toBe('plus');
   });
 });

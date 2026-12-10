@@ -124,6 +124,8 @@ export const envSchema = z
     REVENUECAT_PROJECT_ID: optionalString,
     REVENUECAT_ALLOWED_APP_IDS: csv,
     REVENUECAT_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+    // Extra tester emails whose sandbox (TestFlight / licence-tester) purchases count in production; REVIEW_EMAIL is always included.
+    REVENUECAT_SANDBOX_TESTERS: csv,
 
     // Spark Coach (AI) — disabled unless explicitly enabled
     AI_ENABLED: bool(false),

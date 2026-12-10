@@ -282,6 +282,7 @@ export function createServices(deps: {
     models,
     revenueCat: providers.revenueCat,
     environment: config.revenueCat.environment,
+    sandboxTesterEmails: config.revenueCat.sandboxTesterEmails,
     clock,
     logger,
   });

@@ -12,6 +12,7 @@ import type { Clock } from '../../lib/clock.js';
 import { AppError, ErrorCode } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
 import { withTimeout } from '../../lib/with-timeout.js';
+import { normaliseEmail } from '../auth/email-sign-in.js';
 import { capabilitiesFor, planCatalog, type Plan } from '../usage/plans.js';
 import type { CurrentUser } from '../users/users.service.js';
 
@@ -39,6 +40,9 @@ export interface SubscriptionsOptions {
 
 export type StoredItem = Omit<SubscriptionItem, 'environment'>;
 
+/** Stores whose sandbox purchases a listed tester may use (RevenueCat's `store` values). */
+const SANDBOX_STORES = new Set(['app_store', 'play_store']);
+
 /**
  * Entitlement authority. RevenueCat is billing truth; this service caches verified snapshots,
  * never extends access past a known expiry, and fails closed: when the premium state cannot be
@@ -48,11 +52,17 @@ export function createSubscriptionsService(deps: {
   models: Models;
   revenueCat: RevenueCatProvider;
   environment: RevenueCatEnvironment;
+  /**
+   * Members (by verified email) whose sandbox purchases also count while the server runs in production: the
+   * App Review account and named testers. Sandbox purchases are free, so nobody else ever gets Plus from one.
+   */
+  sandboxTesterEmails?: string[];
   clock: Clock;
   logger: Logger;
   options?: SubscriptionsOptions;
 }) {
   const { models, revenueCat, environment, clock } = deps;
+  const sandboxTesters = new Set((deps.sandboxTesterEmails ?? []).map(normaliseEmail));
   const log = deps.logger.child({ component: 'subscriptions' });
   const freshForMs = deps.options?.freshForMs ?? 5 * 60_000;
   const outageGraceMs = deps.options?.outageGraceMs ?? 24 * 60 * 60_000;
@@ -116,11 +126,31 @@ export function createSubscriptionsService(deps: {
     }
   }
 
+  /** In production, only listed testers' sandbox purchases count (looked up by billing ID, never trusted from the app). */
+  async function acceptsSandbox(billingId: string): Promise<boolean> {
+    if (environment !== 'production' || sandboxTesters.size === 0) return false;
+    const user = await models.User.findOne({ billingId })
+      .select('+verifiedEmail')
+      .lean<{ verifiedEmail?: string | null }>();
+    return Boolean(user?.verifiedEmail && sandboxTesters.has(normaliseEmail(user.verifiedEmail)));
+  }
+
   async function refresh(billingId: string, source: 'read' | 'sync' | 'webhook'): Promise<Entitlement> {
-    const snapshot = await withTimeout(revenueCat.getSubscriber(billingId), providerTimeoutMs, 'revenuecat');
-    const items: StoredItem[] = snapshot.subscriptions
-      .filter((item) => item.environment === environment) // never let sandbox grant production access
-      .map(({ environment: _env, ...rest }) => rest);
+    const lookup = (env: RevenueCatEnvironment) =>
+      withTimeout(revenueCat.getSubscriber(billingId, env), providerTimeoutMs, 'revenuecat');
+    const snapshot = await lookup(environment);
+    const subscriptions = snapshot.subscriptions.filter((item) => item.environment === environment);
+    if (await acceptsSandbox(billingId)) {
+      const sandbox = await lookup('sandbox');
+      // Only real store sandboxes (Apple, Google): never RevenueCat's Test Store or any other store.
+      subscriptions.push(
+        ...sandbox.subscriptions.filter(
+          (item) => item.environment === 'sandbox' && SANDBOX_STORES.has(item.store),
+        ),
+      );
+    }
+    // Everyone else: never let sandbox grant production access.
+    const items: StoredItem[] = subscriptions.map(({ environment: _env, ...rest }) => rest);
     await store(billingId, items, snapshot.fetchedAt, source);
     return derive(items, snapshot.fetchedAt, clock.now());
   }

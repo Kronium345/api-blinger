@@ -32,8 +32,9 @@ services:
       # Plan 18: Spark Coach only where OpenAI supports it (IP country + store country), enforced in production.
       - key: AI_REGION_CHECK
         value: enforce
+      # Real purchases count for everyone; sandbox only for REVIEW_EMAIL and REVENUECAT_SANDBOX_TESTERS.
       - key: REVENUECAT_ENVIRONMENT
-        value: sandbox
+        value: production
       # PORT is injected by Render; the app reads it. API docs are off in production by default.
       # Secrets and per-environment values: set in the Render dashboard (sync: false = never stored here).
       - key: MONGODB_URI

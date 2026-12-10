@@ -46,7 +46,7 @@ export interface SubscriberSnapshot {
 
 export interface RevenueCatProvider {
   /** Fetch the authoritative current snapshot. Throws ProviderError on timeout/5xx/429 (retryable). */
-  getSubscriber(billingId: string): Promise<SubscriberSnapshot>;
+  getSubscriber(billingId: string, environment?: RevenueCatEnvironment): Promise<SubscriberSnapshot>;
 }
 
 export const disabledRevenueCatProvider: RevenueCatProvider = {

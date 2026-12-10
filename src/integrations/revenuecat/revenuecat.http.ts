@@ -160,11 +160,11 @@ export function createRevenueCatHttpProvider(options: RevenueCatHttpOptions): Re
   }
 
   return {
-    async getSubscriber(billingId: string): Promise<SubscriberSnapshot> {
+    async getSubscriber(billingId: string, environment = options.environment): Promise<SubscriberSnapshot> {
       const project = encodeURIComponent(options.projectId);
       const customer = encodeURIComponent(billingId);
       let path: string | null =
-        `/v2/projects/${project}/customers/${customer}/subscriptions?environment=${options.environment}&limit=100`;
+        `/v2/projects/${project}/customers/${customer}/subscriptions?environment=${environment}&limit=100`;
       const subscriptions: SubscriptionItem[] = [];
 
       for (let page = 0; path && page < maxPages; page += 1) {
@@ -180,7 +180,7 @@ export function createRevenueCatHttpProvider(options: RevenueCatHttpOptions): Re
           );
         }
         for (const raw of list.data.items) {
-          const item = mapSubscription(raw, options.environment);
+          const item = mapSubscription(raw, environment);
           if (item) subscriptions.push(item);
         }
         // next_page is a /v2/... path (or absent/null when done). Only follow same-API paths.
@@ -188,7 +188,7 @@ export function createRevenueCatHttpProvider(options: RevenueCatHttpOptions): Re
         path = next?.startsWith('/v2/') ? next : null;
       }
 
-      return { billingId, environment: options.environment, subscriptions, fetchedAt: options.clock.now() };
+      return { billingId, environment, subscriptions, fetchedAt: options.clock.now() };
     },
   };
 }

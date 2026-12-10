@@ -24,14 +24,14 @@ export function createMockRevenueCatProvider(
     get calls() {
       return calls;
     },
-    getSubscriber(billingId) {
+    getSubscriber(billingId, env = environment) {
       calls += 1;
       if (outage)
         return Promise.reject(new ProviderError('revenuecat', 'unavailable', 'RevenueCat unavailable'));
       return Promise.resolve({
         billingId,
-        environment,
-        subscriptions: (subscribers.get(billingId) ?? []).filter((item) => item.environment === environment),
+        environment: env,
+        subscriptions: (subscribers.get(billingId) ?? []).filter((item) => item.environment === env),
         fetchedAt: clock.now(),
       });
     },
