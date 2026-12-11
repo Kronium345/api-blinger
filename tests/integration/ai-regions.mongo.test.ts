@@ -54,6 +54,7 @@ function makeApp(country: string | null, env: Record<string, string> = {}) {
     OPENAI_MODEL: 'fictional-model',
     AI_MONTHLY_BUDGET: '10',
     AI_REGION_CHECK: 'enforce',
+    AI_REGION_STORE_COUNTRY: 'required',
     ...env,
   });
   const { logger, lines } = captureLogger();
@@ -167,6 +168,15 @@ describe('Spark Coach regions', () => {
       .set('X-Store-Country', 'CHN')
       .expect(200);
     await request(app).get('/api/v1/matches').set(as('fictional-ada')).expect(200);
+  });
+
+  it('answers on the IP country alone when no store country is sent and AI_REGION_STORE_COUNTRY=optional', async () => {
+    const { app } = makeApp('GB', { AI_REGION_STORE_COUNTRY: 'optional' });
+    await coach(app).expect(200);
+    expect((await usage(app)).availability.sparkCoach).toBe('available');
+    const china = makeApp('GB', { AI_REGION_STORE_COUNTRY: 'optional' }).app;
+    const res = await coach(china, 'CHN').expect(403);
+    expect(res.body.error).toMatchObject({ details: { reason: 'unsupported' } });
   });
 
   it('skips the check when AI_REGION_CHECK=off', async () => {

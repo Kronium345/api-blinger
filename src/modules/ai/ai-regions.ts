@@ -64,16 +64,21 @@ export type SparkCoachAvailability = 'available' | 'region-unsupported' | 'regio
 /**
  * Both signals must be known and supported. Either one unsupported → unsupported (it outranks unknown);
  * otherwise either one missing → unknown. Countries in `blocked` count as unsupported.
+ *
+ * `storeCountry: 'optional'` (temporary, 2026-12-11): a missing store country no longer makes it unknown, so the
+ * IP country alone decides. A store country that is sent is still checked. Remove once the app reliably sends it.
  */
 export function decideRegion(input: {
   ipCountry: string | null;
   storeCountry: string | null;
   blocked?: readonly string[];
+  storeCountryRule?: 'required' | 'optional';
 }): SparkCoachAvailability {
   const blocked = new Set(input.blocked ?? []);
   const supported = (c: string) => SUPPORTED_COUNTRIES.has(c) && !blocked.has(c);
   const signals = [input.ipCountry, input.storeCountry];
   if (signals.some((c) => c !== null && !supported(c))) return 'region-unsupported';
-  if (signals.some((c) => c === null)) return 'region-unknown';
+  if (input.ipCountry === null) return 'region-unknown';
+  if (input.storeCountry === null && input.storeCountryRule !== 'optional') return 'region-unknown';
   return 'available';
 }

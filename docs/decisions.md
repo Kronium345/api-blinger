@@ -274,10 +274,15 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
   refuses more without a release; nothing can add a country OpenAI doesn't list. Re-check the list before each
   release.
 - **Signals:** the request IP country (DB-IP "IP to Country Lite", CC BY 4.0, offline, `data/`, refreshed by
-  `npm run geo:update` and on every Render build; `req.ip` behind `TRUST_PROXY=1`) and the store account country the
-  app sends as `X-Store-Country` (RevenueCat `getStorefront()`, alpha-2 or alpha-3). Both must be known and
-  supported. Either unsupported → `region-unsupported`; otherwise either missing → `region-unknown`. Never GPS,
-  device language or locale, or the profile area.
+  `npm run geo:update` and on every Render build; `req.ip` behind `TRUST_PROXY=3`, the hop count measured on Render
+  on 2026-12-11) and the store account country the app sends as `X-Store-Country` (RevenueCat `getStorefront()`,
+  alpha-2 or alpha-3). Both must be known and supported. Either unsupported → `region-unsupported`; otherwise either
+  missing → `region-unknown`. Never GPS, device language or locale, or the profile area.
+- **Temporary exception (2026-12-11, owner's decision):** Android 1.0 can fail to read the store country at startup,
+  so `AI_REGION_STORE_COUNTRY=optional` (the default for now) lets the IP country decide when no `X-Store-Country`
+  is sent. A sent store country is still checked (unsupported refuses, unreadable stays unknown). This weakens the
+  VPN protection for that case only. Set it back to `required` once an app build that retries the store country is
+  live on both stores.
 - **Enforcement:** on the server, before the budget and before any allowance: `403 AI_REGION_UNAVAILABLE` with
   `details.reason` `unsupported` or `unknown`, so a refusal uses nothing. `/usage/me` and `/subscriptions/me` work it
   out per request and return `availability.sparkCoach`; where it isn't `available`, `capabilities.sparkCoach` and

@@ -135,6 +135,13 @@ export const envSchema = z
     AI_MONTHLY_BUDGET: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0)),
     // Plan 18: Spark Coach only where OpenAI supports it. Default: enforce in production, off elsewhere.
     AI_REGION_CHECK: z.preprocess(emptyToUndefined, z.enum(['enforce', 'off']).optional()),
+    // Temporary (2026-12-11): optional = the IP country alone decides when the app sends no store country
+    // (Android builds up to 1.0 can miss it). A store country that is sent is still checked. Back to required
+    // once a build that retries the store country is live.
+    AI_REGION_STORE_COUNTRY: z.preprocess(
+      emptyToUndefined,
+      z.enum(['required', 'optional']).default('optional'),
+    ),
     // Extra ISO alpha-2 codes to refuse (can only take countries away from the supported list).
     AI_BLOCKED_COUNTRIES: csv,
     // Development only: the client address to look up instead of the real one (refused in production).

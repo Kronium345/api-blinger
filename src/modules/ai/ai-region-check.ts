@@ -25,7 +25,13 @@ export function createRegionCheck(deps: {
     const ip = deps.regions.testIp ?? req.ip;
     const ipCountry = deps.geo.country(ip);
     const storeCountry = normaliseCountry(req.get(STORE_COUNTRY_HEADER));
-    const result = decideRegion({ ipCountry, storeCountry, blocked: deps.regions.blocked });
+    const result = decideRegion({
+      ipCountry,
+      storeCountry,
+      blocked: deps.regions.blocked,
+      // Optional only covers a header that wasn't sent; one that was sent but can't be read stays unknown.
+      storeCountryRule: req.get(STORE_COUNTRY_HEADER) === undefined ? deps.regions.storeCountry : 'required',
+    });
     if (result === 'region-unknown') {
       deps.logger?.info(
         {

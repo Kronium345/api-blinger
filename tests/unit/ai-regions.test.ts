@@ -69,7 +69,13 @@ describe('createRegionCheck', () => {
       get: (h: string) => (h.toLowerCase() === 'x-store-country' ? store : undefined),
     }) as unknown as Request;
   const geo = createFixedCountryResolver({ '81.2.69.142': 'GB', '1.2.4.8': 'CN' });
-  const regions = { check: 'enforce' as const, blocked: [], testIp: undefined, dbPath: 'unused' };
+  const regions = {
+    check: 'enforce' as const,
+    storeCountry: 'required' as const,
+    blocked: [],
+    testIp: undefined,
+    dbPath: 'unused',
+  };
 
   it('combines the IP country and the X-Store-Country header', () => {
     const check = createRegionCheck({ regions, geo });
@@ -78,6 +84,15 @@ describe('createRegionCheck', () => {
     expect(check(req('1.2.4.8', 'GBR'))).toBe('region-unsupported');
     expect(check(req('81.2.69.142'))).toBe('region-unknown');
     expect(check(req('10.0.0.5', 'GBR'))).toBe('region-unknown'); // private address
+  });
+
+  it('lets the IP country decide when no store country is sent, in optional mode only', () => {
+    const check = createRegionCheck({ regions: { ...regions, storeCountry: 'optional' }, geo });
+    expect(check(req('81.2.69.142'))).toBe('available');
+    expect(check(req('81.2.69.142', 'CHN'))).toBe('region-unsupported'); // a sent store country still counts
+    expect(check(req('81.2.69.142', 'Narnia'))).toBe('region-unknown'); // sent but unreadable stays strict
+    expect(check(req('10.0.0.5'))).toBe('region-unknown'); // the IP country is still required
+    expect(check(req('1.2.4.8'))).toBe('region-unsupported');
   });
 
   it('uses AI_REGION_TEST_IP instead of the client address, and does nothing when off', () => {
@@ -99,7 +114,13 @@ describe('createRegionCheck', () => {
 
 describe('region diagnostics', () => {
   const geo = createFixedCountryResolver({ '81.2.69.142': 'GB' });
-  const regions = { check: 'enforce' as const, blocked: [], testIp: undefined, dbPath: 'unused' };
+  const regions = {
+    check: 'enforce' as const,
+    storeCountry: 'required' as const,
+    blocked: [],
+    testIp: undefined,
+    dbPath: 'unused',
+  };
   const req = (ip: string, headers: Record<string, string>) =>
     ({ ip, get: (h: string) => headers[h.toLowerCase()] }) as unknown as Request;
 

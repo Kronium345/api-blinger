@@ -90,6 +90,8 @@ export interface AppConfig {
     /** Plan 18: where Spark Coach may be answered. */
     regions: {
       check: 'enforce' | 'off';
+      /** Temporary (2026-12-11): 'optional' lets the IP country decide when the app sends no store country. */
+      storeCountry: 'required' | 'optional';
       blocked: string[];
       testIp: string | undefined;
       dbPath: string;
@@ -210,6 +212,7 @@ export function buildConfig(env: Env): AppConfig {
       prices: { inputPerM: env.AI_PRICE_INPUT_PER_M, outputPerM: env.AI_PRICE_OUTPUT_PER_M },
       regions: {
         check: env.AI_REGION_CHECK ?? (isProduction ? 'enforce' : 'off'),
+        storeCountry: env.AI_REGION_STORE_COUNTRY,
         blocked: env.AI_BLOCKED_COUNTRIES.map((c) => c.toUpperCase()),
         testIp: env.AI_REGION_TEST_IP,
         dbPath: env.GEOIP_DB_PATH ?? 'data/dbip-country-lite.mmdb',
