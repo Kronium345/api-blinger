@@ -22,9 +22,11 @@ services:
         value: production
       - key: LOG_LEVEL
         value: info
-      # Render terminates TLS at one load balancer in front of the service.
+      # Requests reach the service through 3 proxy hops (Cloudflare and Render's load balancers; measured on
+      # 2026-12-11 from X-Forwarded-For). With fewer, req.ip is a private Render address: every member shares one
+      # IP for rate limits and Spark Coach can't find the IP country.
       - key: TRUST_PROXY
-        value: '1'
+        value: '3'
       - key: AI_ENABLED
         value: 'false'
       # Plan 16: Spark Coach on OpenAI stays off until the privacy policy names OpenAI. To turn it on, set
