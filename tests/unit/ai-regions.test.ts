@@ -7,7 +7,7 @@ import {
   unavailableCountryResolver,
 } from '../../src/integrations/geoip/geoip.provider.js';
 import { loadDbIpCountryResolver } from '../../src/integrations/geoip/geoip.dbip.js';
-import { createRegionCheck } from '../../src/modules/ai/ai-region-check.js';
+import { createRegionCheck, forwardedHops, ipKind } from '../../src/modules/ai/ai-region-check.js';
 import { decideRegion, normaliseCountry, SUPPORTED_COUNTRIES } from '../../src/modules/ai/ai-regions.js';
 import { withRegion, capabilitiesFor } from '../../src/modules/usage/plans.js';
 
@@ -94,6 +94,44 @@ describe('createRegionCheck', () => {
       'region-unknown',
     );
     expect(loadDbIpCountryResolver('data/does-not-exist.mmdb').ready).toBe(false);
+  });
+});
+
+describe('region diagnostics', () => {
+  const geo = createFixedCountryResolver({ '81.2.69.142': 'GB' });
+  const regions = { check: 'enforce' as const, blocked: [], testIp: undefined, dbPath: 'unused' };
+  const req = (ip: string, headers: Record<string, string>) =>
+    ({ ip, get: (h: string) => headers[h.toLowerCase()] }) as unknown as Request;
+
+  it('logs which signal was missing, never the address or a country', () => {
+    const logs: unknown[] = [];
+    const logger = { info: (obj: unknown) => logs.push(obj) } as never;
+    const check = createRegionCheck({ regions, geo, logger });
+    check(req('10.1.2.3', { 'x-store-country': 'GB', 'x-forwarded-for': '81.2.69.142, 10.1.2.3' }));
+    expect(logs).toEqual([
+      {
+        ipCountryFound: false,
+        ipKind: 'private',
+        forwardedHops: 2,
+        storeCountrySent: true,
+        storeCountryValid: true,
+        countryDbReady: true,
+      },
+    ]);
+    expect(JSON.stringify(logs)).not.toMatch(/81\.2|10\.1|GB/);
+    check(req('81.2.69.142', { 'x-store-country': 'GB' }));
+    expect(logs).toHaveLength(1); // nothing logged when available
+  });
+
+  it('classifies addresses without exposing them', () => {
+    expect(ipKind(undefined)).toBe('none');
+    expect(ipKind('::ffff:192.168.0.4')).toBe('private');
+    expect(ipKind('172.20.1.1')).toBe('private');
+    expect(ipKind('81.2.69.142')).toBe('public');
+    expect(ipKind('fd00::1')).toBe('private');
+    expect(ipKind('2a00:1450::1')).toBe('public');
+    expect(forwardedHops(undefined)).toBe(0);
+    expect(forwardedHops('1.1.1.1, 2.2.2.2,3.3.3.3')).toBe(3);
   });
 });
 

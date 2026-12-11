@@ -408,7 +408,7 @@ export function createServices(deps: {
       'Country database missing: Spark Coach is refused everywhere',
     );
   }
-  const regionCheck = createRegionCheck({ regions: config.ai.regions, geo: providers.geo });
+  const regionCheck = createRegionCheck({ regions: config.ai.regions, geo: providers.geo, logger });
   return {
     welcome,
     models,
