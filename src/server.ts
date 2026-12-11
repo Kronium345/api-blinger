@@ -6,7 +6,7 @@ import { createDatabase, describeMongoUri, redactUri } from './database/mongo.js
 import { systemClock } from './lib/clock.js';
 import { createLogger } from './lib/logger.js';
 
-/** Process entrypoint: validate config, connect MongoDB, listen, and shut down gracefully. */
+/** Process the entrypoint: validate config, connect MongoDB, listen, and shut down gracefully. */
 async function main(): Promise<void> {
   let config;
   try {
