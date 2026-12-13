@@ -70,7 +70,7 @@ interface ReportLean {
 }
 
 /** Queue groups, in the order they're handled (plan 14). */
-export const QUEUE_GROUPS = ['underage', 'appeal', 'serious', 'report', 'ghosting', 'photos'] as const;
+export const QUEUE_GROUPS = ['underage', 'age', 'appeal', 'serious', 'report', 'ghosting', 'photos'] as const;
 export type QueueGroup = (typeof QUEUE_GROUPS)[number];
 
 export interface QueueItem {
@@ -371,7 +371,7 @@ export function createModerationService(deps: {
 
     /** `mod queue`: everything waiting on a person, in handling order. */
     async queue(): Promise<QueueItem[]> {
-      const [reports, appeals, flags, photoCount, oldestPhoto] = await Promise.all([
+      const [reports, appeals, flags, photoCount, oldestPhoto, ageReviews] = await Promise.all([
         models.Report.find({ status: 'open' }, 'targetId reason createdAt').lean<ReportLean[]>(),
         models.Appeal.find({ status: 'open' }, '_id actionId via createdAt').lean<AppealLean[]>(),
         models.GhostingReview.find({}, '_id flaggedAt lapses').lean<
@@ -384,6 +384,10 @@ export function createModerationService(deps: {
         )
           .sort({ createdAt: 1 })
           .lean<{ createdAt: Date }>(),
+        // Plan 22: approved IDs whose date of birth didn't match the declared one.
+        models.User.find({ 'ageAssurance.status': 'needs_review' }, '_id ageAssurance.decidedAt').lean<
+          { _id: string; ageAssurance?: { decidedAt?: Date } }[]
+        >(),
       ]);
       const byMember = new Map<string, ReportLean[]>();
       for (const r of reports) byMember.set(r.targetId, [...(byMember.get(r.targetId) ?? []), r]);
@@ -395,6 +399,14 @@ export function createModerationService(deps: {
           id: memberId,
           summary: `${rows.length} report${rows.length === 1 ? '' : 's'}: ${reasons.join(', ')}`,
           since: new Date(Math.min(...rows.map((r) => r.createdAt.getTime()))),
+        });
+      }
+      for (const u of ageReviews) {
+        items.push({
+          group: 'age',
+          id: u._id,
+          summary: 'age check: the ID’s date of birth differs from the declared one (age-decide)',
+          since: u.ageAssurance?.decidedAt ?? new Date(0),
         });
       }
       for (const a of appeals) {

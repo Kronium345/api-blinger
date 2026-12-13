@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, parseEnv } from '../../src/config/index.js';
+import { AGE_ASSURANCE_PROD } from '../helpers/test-app.js';
 
 const base = { MONGODB_URI: 'mongodb://localhost:27017/blinger_test' };
 
 const prod = {
   ...base,
   NODE_ENV: 'production',
+  ...AGE_ASSURANCE_PROD,
   PUBLIC_API_URL: 'https://api.blinger.example',
   CORS_ORIGINS: 'https://app.blinger.example',
   MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',

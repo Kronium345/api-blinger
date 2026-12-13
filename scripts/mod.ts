@@ -29,6 +29,9 @@ const USAGE = `Usage: npm run mod -- <command> [options]
   photos-ok <photoId> [<photoId> ...]     mark photos reviewed
   lift-due                                lift timed suspensions that have ended
   finalize-bans                           delete banned accounts past their appeal window
+  age-decide <memberId> --pass|--underage|--retry
+                                          decide an age check waiting for a person (read it in Didit first)
+  age-recheck <memberId>                  send a member back to the photo-ID age check
 
   Every command that changes something needs --as <your name>. Optional: --note "<internal note>".
   Categories: ${POLICY_CATEGORIES.join(', ')}`;
@@ -236,6 +239,23 @@ try {
     case 'finalize-bans': {
       const { finalized, waitingOnAppeal } = await mod.finalizeBans();
       out(`${finalized} ban(s) finalised; ${waitingOnAppeal} waiting on an open appeal.`);
+      break;
+    }
+    case 'age-decide': {
+      const outcome = flags.has('pass')
+        ? 'pass'
+        : flags.has('underage')
+          ? 'underage'
+          : flags.has('retry')
+            ? 'retry'
+            : fail('Use --pass, --underage or --retry.');
+      const status = await services.ageAssurance.decide(member(), outcome, moderator());
+      out(`Age check decided: ${status}. The provider's copy is deleted.`);
+      break;
+    }
+    case 'age-recheck': {
+      const status = await services.ageAssurance.recheck(member(), moderator());
+      out(`Age check status: ${status}.`);
       break;
     }
     default:

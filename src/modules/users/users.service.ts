@@ -1,4 +1,5 @@
 import { trusted } from 'mongoose';
+import type { AgeStatus } from '../age-assurance/age-assurance.rules.js';
 import type { Models } from '../../database/models.js';
 import { enqueue, isDuplicateKey } from '../../jobs/outbox.js';
 import type { Clock } from '../../lib/clock.js';
@@ -17,6 +18,8 @@ export interface CurrentUser {
   status: UserStatus;
   roles: string[];
   adultEligibility: { status: 'unverified' | 'verified' | 'failed'; verifiedAt: Date | null };
+  /** Plan 22: the recorded age assurance status (null = never assessed). */
+  ageAssurance: { status: AgeStatus | null };
   createdAt: Date;
 }
 
@@ -26,6 +29,7 @@ interface UserLean {
   status: UserStatus;
   roles?: string[];
   adultEligibility?: { status?: string | null; verifiedAt?: Date | null } | null;
+  ageAssurance?: { status?: AgeStatus | null } | null;
   createdAt?: Date;
 }
 
@@ -40,6 +44,7 @@ function toCurrentUser(doc: UserLean): CurrentUser {
       status: status === 'verified' || status === 'failed' ? status : 'unverified',
       verifiedAt: doc.adultEligibility?.verifiedAt ?? null,
     },
+    ageAssurance: { status: doc.ageAssurance?.status ?? null },
     createdAt: doc.createdAt ?? new Date(0),
   };
 }
@@ -244,7 +249,7 @@ export function createUsersService(deps: { models: Models; clock: Clock; bans?: 
             providerSubject: `deleted:${userId}`,
             roles: [],
           },
-          $unset: { verifiedEmail: 1, passwordHash: 1, adultEligibility: 1 },
+          $unset: { verifiedEmail: 1, passwordHash: 1, adultEligibility: 1, ageAssurance: 1 },
         },
       );
     },

@@ -10,6 +10,7 @@ import { loadDbIpCountryResolver } from '../../src/integrations/geoip/geoip.dbip
 import { createRegionCheck, forwardedHops, ipKind } from '../../src/modules/ai/ai-region-check.js';
 import { decideRegion, normaliseCountry, SUPPORTED_COUNTRIES } from '../../src/modules/ai/ai-regions.js';
 import { withRegion, capabilitiesFor } from '../../src/modules/usage/plans.js';
+import { AGE_ASSURANCE_PROD } from '../helpers/test-app.js';
 
 /** Plan 18: Spark Coach only where OpenAI supports it. */
 
@@ -175,6 +176,7 @@ describe('region config', () => {
   const prodAi = {
     ...base,
     NODE_ENV: 'production',
+    ...AGE_ASSURANCE_PROD,
     PUBLIC_API_URL: 'https://api.blinger.example',
     MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
     AI_ENABLED: 'true',

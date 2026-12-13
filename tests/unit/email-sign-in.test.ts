@@ -10,6 +10,7 @@ import {
   newCode,
   normaliseEmail,
 } from '../../src/modules/auth/email-sign-in.js';
+import { AGE_ASSURANCE_PROD } from '../helpers/test-app.js';
 
 const PEPPER = 'pepper-that-is-long-enough-for-tests-0123456789';
 
@@ -52,6 +53,7 @@ describe('email sign-in helpers', () => {
       loadConfig({
         ...base,
         NODE_ENV: 'production',
+        ...AGE_ASSURANCE_PROD,
         MAIL_TRANSPORT: 'log',
         PUBLIC_API_URL: 'https://x.example',
         CORS_ORIGINS: 'https://x.example',
@@ -74,6 +76,7 @@ describe('email sign-in helpers', () => {
 describe('staging mode', () => {
   const prod = {
     NODE_ENV: 'production',
+    ...AGE_ASSURANCE_PROD,
     MONGODB_URI: 'mongodb://localhost:27017/x',
     PUBLIC_API_URL: 'https://x.example',
     CORS_ORIGINS: 'https://x.example',

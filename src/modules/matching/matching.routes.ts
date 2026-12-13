@@ -19,7 +19,16 @@ export const DecisionBody = z.strictObject({ targetId: id, action: z.enum(['like
 
 type Validated<T> = { body: T; query: T; params: T };
 
-export function matchingRouter(deps: { matching: MatchingService; auth: RequestHandler }): Router {
+export function matchingRouter(deps: {
+  matching: MatchingService;
+  auth: RequestHandler;
+  ageCleared?: RequestHandler;
+}): Router {
+  const cleared: RequestHandler =
+    deps.ageCleared ??
+    ((_req, _res, next) => {
+      next();
+    });
   const router = Router();
   const noStore: RequestHandler = (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -30,6 +39,7 @@ export function matchingRouter(deps: { matching: MatchingService; auth: RequestH
     '/discovery',
     deps.auth,
     requireActive,
+    cleared,
     noStore,
     validate({ query: DiscoveryQuery }),
     async (_req, res) => {
@@ -38,17 +48,24 @@ export function matchingRouter(deps: { matching: MatchingService; auth: RequestH
     },
   );
 
-  router.post('/likes', deps.auth, requireActive, validate({ body: DecisionBody }), async (req, res) => {
-    const idempotencyKey = requireIdempotencyKey(req);
-    const { body } = res.locals.validated as Validated<z.infer<typeof DecisionBody>>;
-    sendData(res, await deps.matching.decide(getActor(res).user, { ...body, idempotencyKey }));
-  });
+  router.post(
+    '/likes',
+    deps.auth,
+    requireActive,
+    cleared,
+    validate({ body: DecisionBody }),
+    async (req, res) => {
+      const idempotencyKey = requireIdempotencyKey(req);
+      const { body } = res.locals.validated as Validated<z.infer<typeof DecisionBody>>;
+      sendData(res, await deps.matching.decide(getActor(res).user, { ...body, idempotencyKey }));
+    },
+  );
 
-  router.get('/likes/received', deps.auth, requireActive, noStore, async (_req, res) => {
+  router.get('/likes/received', deps.auth, requireActive, cleared, noStore, async (_req, res) => {
     sendData(res, await deps.matching.received(getActor(res).user));
   });
 
-  router.post('/likes/undo', deps.auth, requireActive, async (req, res) => {
+  router.post('/likes/undo', deps.auth, requireActive, cleared, async (req, res) => {
     const idempotencyKey = requireIdempotencyKey(req);
     sendData(res, await deps.matching.undo(getActor(res).user, { idempotencyKey }));
   });

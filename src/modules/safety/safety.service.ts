@@ -18,6 +18,8 @@ export function createSafetyService(deps: {
   clock: Clock;
   logger: Logger;
   photos: Pick<PhotosService, 'retainForReport'>;
+  /** Plan 22: an underage report pauses the member until they pass an age check. */
+  onUnderageReport?: (targetId: string) => Promise<void>;
 }) {
   const { models, clock } = deps;
 
@@ -145,6 +147,7 @@ export function createSafetyService(deps: {
         },
       ]);
       await block(user, input.targetId);
+      if (input.reason === 'underage') await deps.onUnderageReport?.(input.targetId);
       deps.logger.info(
         { reportId: report?._id, reason: input.reason, withMessages: messages?.length ?? 0 },
         'Report received',

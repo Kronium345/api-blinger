@@ -198,6 +198,46 @@ The earlier conflicts table with the mobile app is resolved: the app now uses `/
 - **Switch:** `FACE_CHECK=off` skips the check (every photo `unchecked`, any photo can be photo 1), only for machines that can't load the model. On by default and in `render.yaml`.
 - **Fairness:** thresholds are tuned with `npm run faces:eval -- <folder> [--labels labels.csv]` on a consented, varied local set before launch, and there must be no noticeable gap between groups. The photos are never committed or uploaded; results are recorded as counts only.
 
+## Age assurance (decided 2026-12-11, plan 22)
+
+- **Why:** the self-declared birth date isn't proof of age. The backend decides, from free signals, who must prove
+  they're 18+ with a photo-ID check (ID document + liveness + 1:1 face match) through Didit. Owner's choices: no
+  selfie age estimate; existing members are asked only if the rules flag them.
+- **Modes:** `AGE_ASSURANCE_MODE=off|risk|everyone`; production refuses `off` and needs `DIDIT_API_KEY`,
+  `DIDIT_WEBHOOK_SECRET`, `DIDIT_WORKFLOW_ID` and `AGE_CHECK_MONTHLY_BUDGET` > 0. `everyone` is the switch if the
+  lawyer says flagged-only checks aren't enough. Development and test default to `off`; without Didit values a mock
+  provider is used outside production.
+- **Rules** (`decideAgeAssurance`, `age-assurance.rules.ts`): store signal under 18 → `blocked`; `everyone` mode,
+  a moderator request, an open `underage` report, or a declared age under `AGE_CHECK_UNDER` (25) → `check_required`;
+  otherwise `not_required`. Never undone by the rules: `passed` (only a moderator's `age-recheck` sends it back),
+  `underage`, `pending`, `needs_review`, `blocked`; a required check stays required until passed. Run when a profile
+  is saved, on an underage report, on `POST /age-assurance/signal`, on a member's first restricted request if never
+  assessed, and by `npm run age:reassess`.
+- **Signals:** declared age, the store's age range (Apple Declared Age Range / Play Age Signals, sent by the app as
+  `adult|under18|unknown`, used once and not stored), underage reports, moderator requests. Never photos, names,
+  area, self-identification, "Show me", messages, Coach input or anything inferred from appearance or behaviour.
+- **Check outcome** (re-read with `GET /v3/session/{id}/decision/`, never from the app or a webhook body): an ID
+  under 18 → `underage` (permanent, `adultEligibility.failed`); approved and the ID's date of birth equals the
+  declared one → `passed`; approved but different (or unreadable) → `needs_review` for a person (`mod queue` group
+  `age`, `mod age-decide --pass|--underage|--retry`); declined, abandoned or expired → `check_required` again.
+- **Restricted until cleared:** discovery, likes, undo, received likes, matches, match views and chat
+  (`403 AGE_ASSURANCE_REQUIRED`, or `403 UNDERAGE`); the profile is hidden from others (`profiles.ageHold`).
+  Never restricted: report, block, unmatch, Close kindly, account, deletion, export, notifications, legal, support.
+- **Stored:** `users.ageAssurance` = status, reason, method, decidedAt, decidedBy, an opaque `ref` (Didit's
+  `vendor_data`, never the user id), the open session id and counters. Never the ID, selfie, the date on the ID,
+  the estimated age or the store signal. The provider session is deleted (`privacy_erasure`) as soon as a result is
+  recorded, except `needs_review` (deleted when the moderator decides); Didit's retention is set to 1 month as the
+  backstop, with model training off. Account deletion deletes the session and the record; the export shows only
+  status, reason, method and date.
+- **Cost guard:** 3 new checks a UTC day and 6 in total per member (`429`, then support); resuming an unfinished
+  check is free (Didit reuses it). `AGE_CHECK_MONTHLY_BUDGET` × `AGE_CHECK_PRICE` (0.33) per check started, counted
+  in `age_check_spend`; when reached, new checks get `503` "try again tomorrow" and nobody is let through.
+- **Webhook:** `POST /api/v1/age-assurance/webhook`, before the JSON parser; HMAC-SHA256 of the raw body
+  (`X-Signature`, or `X-Signature-Previous` during a secret rotation), `X-Timestamp` within 300 s. The app also polls
+  `GET /age-assurance/me`, which re-reads a pending check at most every 5 seconds, so a missed webhook isn't fatal.
+- **App Review:** `npm run age:pass-review` marks `REVIEW_EMAIL`'s account as passed (a person's action, never a
+  skipped check).
+
 ## Email and password accounts (decided 2026-12-05, plan 11; replaces code-only email sign-in)
 
 - **Sign-up:** `POST /auth/email/signup { email, password }` is always `202 { sent: true }`. A new address gets a 6-digit code; an address with an account gets an "already registered" email instead (no enumeration). `POST /auth/email/signup/confirm { email, code }` creates the account and returns a session. Until then only the pending code record exists (`email_codes`, TTL 10 minutes, holding the bcrypt hash in `pendingPasswordHash`).

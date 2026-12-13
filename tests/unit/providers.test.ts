@@ -13,11 +13,13 @@ import { fixedClock } from '../../src/lib/clock.js';
 import { createMockIdentityProvider } from '../../src/modules/auth/identity-provider.mock.js';
 import { fictionalMembers } from '../fixtures/fictional.js';
 import { testConfig } from '../helpers/test-app.js';
+import { AGE_ASSURANCE_PROD } from '../helpers/test-app.js';
 
 describe('provider wiring', () => {
   it('uses disabled, fail-closed providers in production', async () => {
     const config = testConfig({
       NODE_ENV: 'production',
+      ...AGE_ASSURANCE_PROD,
       PUBLIC_API_URL: 'https://api.blinger.example',
       CORS_ORIGINS: 'https://app.blinger.example',
       MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
@@ -37,6 +39,7 @@ describe('provider wiring', () => {
     const off = createProviders(
       testConfig({
         NODE_ENV: 'production',
+        ...AGE_ASSURANCE_PROD,
         PUBLIC_API_URL: 'https://api.blinger.example',
         CORS_ORIGINS: 'https://app.blinger.example',
         MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',

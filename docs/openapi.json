@@ -1688,6 +1688,27 @@
           "messages",
           "reminders"
         ]
+      },
+      "AgeAssuranceStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_required",
+              "check_required",
+              "pending",
+              "passed",
+              "needs_review",
+              "blocked",
+              "underage"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "description": "not_required and passed may use discovery, likes, matches and chat; check_required, pending, needs_review and blocked get 403 AGE_ASSURANCE_REQUIRED there; underage gets 403 UNDERAGE."
       }
     },
     "parameters": {}
@@ -7053,6 +7074,311 @@
           },
           "503": {
             "description": "FEATURE_DISABLED, AI_PAUSED (monthly AI budget reached; Retry-After = seconds to next month), provider unavailable (allowance not used) or PREMIUM_STATE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/age-assurance/me": {
+      "get": {
+        "tags": [
+          "Age assurance"
+        ],
+        "summary": "Whether you need to confirm you’re 18+ (plan 22)",
+        "description": "The backend rules decide (declared age under AGE_CHECK_UNDER, a store under-18 signal, an open underage report or a moderator request; or everyone in AGE_ASSURANCE_MODE=everyone). While a check is pending, polling also reads the result from the provider.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AgeAssuranceStatus"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/age-assurance/session": {
+      "post": {
+        "tags": [
+          "Age assurance"
+        ],
+        "summary": "Start or resume your photo-ID check",
+        "description": "Returns a token for the provider SDK (ID document, liveness and a face match). An unfinished check is resumed at no cost. Blinger never receives the images.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SDK token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "sessionToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sessionToken"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "UNDERAGE, or ACCOUNT_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "AGE_ASSURANCE_PENDING (a person is checking) or no check needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: 3 checks a day, 6 in total, then support helps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The monthly check budget is reached (try again tomorrow), or checks are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/age-assurance/signal": {
+      "post": {
+        "tags": [
+          "Age assurance"
+        ],
+        "summary": "The store’s age range, if you agreed to share it",
+        "description": "Used for this decision and not kept. Only under18 changes anything (blocked).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeAgeSignal": {
+                    "type": "string",
+                    "enum": [
+                      "adult",
+                      "under18",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "storeAgeSignal"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AgeAssuranceStatus"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account suspended or deleted (ACCOUNT_DISABLED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited. See Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/age-assurance/webhook": {
+      "post": {
+        "tags": [
+          "Age assurance"
+        ],
+        "summary": "Provider webhook (Didit)",
+        "description": "Signed with HMAC-SHA256 over the raw body (X-Signature, X-Timestamp within 300 s). Only the session id is read; the result is re-read from the provider.",
+        "responses": {
+          "200": {
+            "description": "Received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "received": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "received"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bad or stale signature",
             "content": {
               "application/json": {
                 "schema": {

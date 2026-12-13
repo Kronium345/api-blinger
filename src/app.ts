@@ -9,6 +9,11 @@ import { createRateLimiter } from './middleware/rate-limit.js';
 import { requestId } from './middleware/request-id.js';
 import { corsPolicy, securityHeaders } from './middleware/security.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
+import {
+  ageAssuranceRouter,
+  ageAssuranceWebhookRouter,
+  requireAgeCleared,
+} from './modules/age-assurance/age-assurance.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { authenticate } from './modules/auth/authenticate.js';
 import { isPollRequest, matchesRouter } from './modules/matches/matches.routes.js';
@@ -104,16 +109,33 @@ export function createApp(deps: AppDependencies): Express {
   v1.use(subscriptionsRouter({ subscriptions: services.subscriptions, regionCheck, auth }));
   v1.use(usageRouter({ usage: services.usage, regionCheck, auth }));
   v1.use(aiRouter({ ai: services.ai, regionCheck, auth }));
-  v1.use(profilesRouter({ profiles: services.profiles, auth }));
+  const ageCleared = requireAgeCleared(services.ageAssurance);
+  v1.use(
+    profilesRouter({
+      profiles: services.profiles,
+      auth,
+      onSaved: (userId) => services.ageAssurance.assess(userId),
+    }),
+  );
+  v1.use(ageAssuranceRouter({ ageAssurance: services.ageAssurance, auth: authAllowSuspended }));
   v1.use(consentRouter({ consent: services.consent, auth }));
-  v1.use(matchingRouter({ matching: services.matching, auth }));
-  v1.use(matchesRouter({ matches: services.matches, auth }));
+  v1.use(matchingRouter({ matching: services.matching, auth, ageCleared }));
+  v1.use(matchesRouter({ matches: services.matches, auth, ageCleared }));
   v1.use(photosRouter({ photos: services.photos, auth }));
   v1.use(safetyRouter({ safety: services.safety, auth }));
   v1.use(moderationRouter({ moderation: services.moderation, auth: authAllowSuspended }));
   v1.use(notificationsRouter({ notifications: services.notifications, auth: authAllowSuspended }));
   // Plan 19: QStash's signed call, before /api/v1's JSON parser and rate limiter (the signature covers the raw body).
   app.use('/api/v1/jobs', welcomeJobsRouter({ welcome: services.welcome }));
+  // Plan 22: the age-check provider's signed webhook, before the JSON parser (the signature covers the raw body).
+  app.use(
+    '/api/v1/age-assurance/webhook',
+    ageAssuranceWebhookRouter({
+      ageAssurance: services.ageAssurance,
+      provider: providers.ageCheck,
+      clock: deps.clock,
+    }),
+  );
   app.use('/api/v1', v1);
 
   app.get('/', (_req, res) => {

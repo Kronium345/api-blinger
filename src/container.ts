@@ -19,6 +19,13 @@ import { createOutboxWorker, type OutboxWorker } from './jobs/outbox.js';
 import { systemClock, type Clock } from './lib/clock.js';
 import type { Logger } from './lib/logger.js';
 import { createAiSpendStore } from './modules/ai/ai-budget.js';
+import {
+  createAgeAssuranceService,
+  type AgeAssuranceService,
+} from './modules/age-assurance/age-assurance.service.js';
+import { createDiditProvider } from './integrations/didit/age-check.didit.js';
+import { createMockAgeCheckProvider } from './integrations/didit/age-check.mock.js';
+import { disabledAgeCheckProvider, type AgeCheckProvider } from './integrations/didit/age-check.provider.js';
 import { createAiService, type AiService } from './modules/ai/ai.service.js';
 import { createRegionCheck, type RegionCheck } from './modules/ai/ai-region-check.js';
 import { loadDbIpCountryResolver } from './integrations/geoip/geoip.dbip.js';
@@ -84,6 +91,8 @@ export interface Providers {
   push: PushProvider;
   /** Plan 18: IP → country for the Spark Coach region check (not loaded when the check is off). */
   geo: CountryResolver;
+  /** Plan 22: the photo-ID age check (Didit; a mock outside production when Didit isn't configured). */
+  ageCheck: AgeCheckProvider;
 }
 
 /** Process-level state shared with health checks. */
@@ -113,6 +122,8 @@ export interface Services {
   regionCheck: RegionCheck;
   /** Plan 19: the welcome email (QStash or direct). */
   welcome: WelcomeService;
+  /** Plan 22: who must pass a photo-ID age check. */
+  ageAssurance: AgeAssuranceService;
   webhook: RevenueCatWebhookService;
   worker: OutboxWorker;
 }
@@ -217,6 +228,11 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
           ? createMockPushProvider()
           : disabledPushProvider,
     geo: loadGeo(config),
+    ageCheck: config.ageAssurance.didit
+      ? createDiditProvider(config.ageAssurance.didit)
+      : prod
+        ? disabledAgeCheckProvider
+        : createMockAgeCheckProvider(),
   };
 }
 
@@ -301,7 +317,19 @@ export function createServices(deps: {
     logger.info(
       'Welcome email: sent directly (QStash needs QSTASH_TOKEN, signing keys and a public https PUBLIC_API_URL)',
     );
-  const profiles = createProfilesService({ models, clock, fixturesAllowed: config.fixturesAllowed });
+  const profiles = createProfilesService({
+    models,
+    clock,
+    fixturesAllowed: config.fixturesAllowed,
+    ageHolds: config.ageAssurance.mode !== 'off',
+  });
+  const ageAssurance = createAgeAssuranceService({
+    models,
+    provider: providers.ageCheck,
+    clock,
+    logger,
+    config: config.ageAssurance,
+  });
   const consent = createConsentService({ models, clock });
   const photoStorage = createGridFsPhotoStorage(deps.connection);
   const dataExport = createDataExport({ models, clock, readPhoto: (id) => photoStorage.stream(id) });
@@ -350,7 +378,13 @@ export function createServices(deps: {
     expiry,
   });
   const matches = createMatchesService({ models, profiles, clock, photos, expiry, notify: notifications });
-  const safety = createSafetyService({ models, clock, logger, photos });
+  const safety = createSafetyService({
+    models,
+    clock,
+    logger,
+    photos,
+    onUnderageReport: (targetId) => ageAssurance.onUnderageReport(targetId),
+  });
   const ai = createAiService({
     provider: providers.ai,
     enabled: config.ai.enabled,
@@ -395,6 +429,7 @@ export function createServices(deps: {
       [DELETE_USER_JOB]: async (payload) => {
         // Photos first: idempotent, so a retried job is safe even after the account is marked deleted.
         await photos.deleteAllFor(String(payload.userId));
+        await ageAssurance.forget(String(payload.userId));
         await users.processDeletion(String(payload.userId));
       },
     },
@@ -411,6 +446,7 @@ export function createServices(deps: {
   const regionCheck = createRegionCheck({ regions: config.ai.regions, geo: providers.geo, logger });
   return {
     welcome,
+    ageAssurance,
     models,
     users,
     dataExport,

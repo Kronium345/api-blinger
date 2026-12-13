@@ -152,6 +152,20 @@ export const envSchema = z
     AI_PRICE_INPUT_PER_M: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.1)),
     AI_PRICE_OUTPUT_PER_M: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.5)),
 
+    // Age assurance (plan 22). off = no checks (development and test only); risk = the backend rules decide
+    // who must pass a photo-ID check; everyone = every member must pass one. Default: risk in production.
+    AGE_ASSURANCE_MODE: z.preprocess(emptyToUndefined, z.enum(['off', 'risk', 'everyone']).optional()),
+    // Members whose declared age is under this must pass a check in risk mode.
+    AGE_CHECK_UNDER: int(25, 19, 99),
+    /** US dollars a calendar month (UTC); new checks wait when it's reached. Nobody is let through. */
+    AGE_CHECK_MONTHLY_BUDGET: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0)),
+    /** US dollars counted per check started (Didit list price for its ID check on 2026-12-11). */
+    AGE_CHECK_PRICE: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.33)),
+    // Didit (the age-check provider): the application's API key, its webhook secret and the ID workflow.
+    DIDIT_API_KEY: optionalString,
+    DIDIT_WEBHOOK_SECRET: optionalString,
+    DIDIT_WORKFLOW_ID: optionalString,
+
     // Push notifications (plan 15). expo = Expo Push Service; mock = record only; off = never send.
     // Default: expo in production, mock elsewhere. The token is needed only if push security is on in Expo.
     PUSH_PROVIDER: z.enum(['expo', 'mock', 'off']).optional(),
@@ -192,6 +206,26 @@ export const envSchema = z
       if (env.NODE_ENV === 'production' && env.AI_REGION_CHECK === 'off') {
         issue('AI_REGION_CHECK', 'must be enforce in production while AI_ENABLED=true');
       }
+    }
+    if (env.NODE_ENV === 'production' && env.AGE_ASSURANCE_MODE === 'off') {
+      issue('AGE_ASSURANCE_MODE', 'must be risk or everyone in production');
+    }
+    if (env.NODE_ENV === 'production' && env.AGE_ASSURANCE_MODE !== 'off') {
+      if (!env.DIDIT_API_KEY) issue('DIDIT_API_KEY', 'is required in production (age assurance)');
+      if (!env.DIDIT_WEBHOOK_SECRET)
+        issue('DIDIT_WEBHOOK_SECRET', 'is required in production (age assurance)');
+      if (!env.DIDIT_WORKFLOW_ID) issue('DIDIT_WORKFLOW_ID', 'is required in production (age assurance)');
+      if (env.AGE_CHECK_MONTHLY_BUDGET <= 0)
+        issue('AGE_CHECK_MONTHLY_BUDGET', 'must be > 0 in production (age assurance)');
+    }
+    if (
+      [env.DIDIT_API_KEY, env.DIDIT_WEBHOOK_SECRET, env.DIDIT_WORKFLOW_ID].filter(Boolean).length % 3 !==
+      0
+    ) {
+      issue(
+        'DIDIT_WORKFLOW_ID',
+        'DIDIT_API_KEY, DIDIT_WEBHOOK_SECRET and DIDIT_WORKFLOW_ID must be set together',
+      );
     }
     if (Boolean(env.EMAIL_USER) !== Boolean(env.EMAIL_APP_PASSWORD)) {
       issue('EMAIL_APP_PASSWORD', 'EMAIL_USER and EMAIL_APP_PASSWORD must be set together');

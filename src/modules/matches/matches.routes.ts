@@ -66,7 +66,14 @@ export function matchesRouter(deps: {
   matches: MatchesService;
   auth: RequestHandler;
   limits?: typeof CHAT_LIMITS;
+  /** Plan 22: discovery, matches and chat wait for an age check when one is required. */
+  ageCleared?: RequestHandler;
 }): Router {
+  const cleared: RequestHandler =
+    deps.ageCleared ??
+    ((_req, _res, next) => {
+      next();
+    });
   const router = Router();
   const limits = deps.limits ?? CHAT_LIMITS;
   const byMember = (_req: Request, res: Parameters<RequestHandler>[1]) => getActor(res).user.id;
@@ -90,6 +97,7 @@ export function matchesRouter(deps: {
     deps.auth,
     pollLimit,
     requireActive,
+    cleared,
     noStore,
     validate({ query: MatchesQuery }),
     async (_req, res) => {
@@ -99,9 +107,17 @@ export function matchesRouter(deps: {
   );
 
   // Before /matches/:matchId, which would otherwise take "unread-count" as an id.
-  router.get('/matches/unread-count', deps.auth, pollLimit, requireActive, noStore, async (_req, res) => {
-    sendData(res, await deps.matches.unreadCount(getActor(res).user));
-  });
+  router.get(
+    '/matches/unread-count',
+    deps.auth,
+    pollLimit,
+    requireActive,
+    cleared,
+    noStore,
+    async (_req, res) => {
+      sendData(res, await deps.matches.unreadCount(getActor(res).user));
+    },
+  );
 
   // Plan 13: the caller's own cap, lapses and ladder level. Before /matches/:matchId too.
   router.get('/matches/habits', deps.auth, requireActive, noStore, async (_req, res) => {
@@ -113,6 +129,7 @@ export function matchesRouter(deps: {
     deps.auth,
     pollLimit,
     requireActive,
+    cleared,
     noStore,
     validate({ params: MatchParams, query: MessagesQuery }),
     async (_req, res) => {
@@ -128,6 +145,7 @@ export function matchesRouter(deps: {
     deps.auth,
     sendLimit,
     requireActive,
+    cleared,
     validate({ params: MatchParams, body: MessageBody }),
     async (_req, res) => {
       const { params, body } = res.locals.validated as Validated<
@@ -141,6 +159,7 @@ export function matchesRouter(deps: {
     '/matches/:matchId',
     deps.auth,
     requireActive,
+    cleared,
     noStore,
     validate({ params: MatchParams }),
     async (_req, res) => {
@@ -153,6 +172,7 @@ export function matchesRouter(deps: {
     '/matches/:matchId/icebreaker',
     deps.auth,
     requireActive,
+    cleared,
     noStore,
     validate({ params: MatchParams, body: IcebreakerBody }),
     async (req, res) => {

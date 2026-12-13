@@ -45,6 +45,8 @@ export const profileSchema = new Schema(
     illustrationSeed: { type: Number },
     isFixture: { type: Boolean, required: true, default: false },
     visible: { type: Boolean, required: true, default: true },
+    /** Plan 22: hidden from others until an age check is passed (separate from `visible`). */
+    ageHold: { type: Boolean },
   },
   { timestamps: true, strict: 'throw', versionKey: false },
 );

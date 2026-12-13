@@ -34,6 +34,18 @@ services:
       # Plan 18: Spark Coach only where OpenAI supports it (IP country + store country), enforced in production.
       - key: AI_REGION_CHECK
         value: enforce
+      # Plan 22: age assurance. risk = the backend rules decide who must pass a photo-ID check (Didit);
+      # everyone = every member must. Production refuses off and needs the three DIDIT_* values and a budget.
+      - key: AGE_ASSURANCE_MODE
+        value: risk
+      - key: AGE_CHECK_MONTHLY_BUDGET
+        sync: false
+      - key: DIDIT_API_KEY
+        sync: false
+      - key: DIDIT_WEBHOOK_SECRET
+        sync: false
+      - key: DIDIT_WORKFLOW_ID
+        sync: false
       # Real purchases count for everyone; sandbox only for REVIEW_EMAIL and REVENUECAT_SANDBOX_TESTERS.
       - key: REVENUECAT_ENVIRONMENT
         value: production

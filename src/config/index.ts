@@ -97,6 +97,17 @@ export interface AppConfig {
       dbPath: string;
     };
   };
+  /** Plan 22: who must prove they're 18+ with a photo-ID check (Didit). */
+  ageAssurance: {
+    mode: 'off' | 'risk' | 'everyone';
+    /** Declared ages under this must check in risk mode. */
+    checkUnder: number;
+    /** US dollars a calendar month (UTC), and the amount counted per check started. */
+    monthlyBudget: number;
+    pricePerCheck: number;
+    /** Didit is used only when all three are set; otherwise a mock outside production. */
+    didit: { apiKey: string; webhookSecret: string; workflowId: string } | undefined;
+  };
   storage: { configured: boolean; bucket: string | undefined };
   /** Plan 19: QStash delivers the welcome email; signing keys verify its calls to /jobs/welcome-email. */
   qstash: {
@@ -217,6 +228,20 @@ export function buildConfig(env: Env): AppConfig {
         testIp: env.AI_REGION_TEST_IP,
         dbPath: env.GEOIP_DB_PATH ?? 'data/dbip-country-lite.mmdb',
       },
+    },
+    ageAssurance: {
+      mode: env.AGE_ASSURANCE_MODE ?? (isProduction ? 'risk' : 'off'),
+      checkUnder: env.AGE_CHECK_UNDER,
+      monthlyBudget: env.AGE_CHECK_MONTHLY_BUDGET,
+      pricePerCheck: env.AGE_CHECK_PRICE,
+      didit:
+        env.DIDIT_API_KEY && env.DIDIT_WEBHOOK_SECRET && env.DIDIT_WORKFLOW_ID
+          ? {
+              apiKey: env.DIDIT_API_KEY,
+              webhookSecret: env.DIDIT_WEBHOOK_SECRET,
+              workflowId: env.DIDIT_WORKFLOW_ID,
+            }
+          : undefined,
     },
     storage: { configured: Boolean(env.STORAGE_BUCKET && env.STORAGE_ENDPOINT), bucket: env.STORAGE_BUCKET },
     qstash: {

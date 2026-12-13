@@ -1,6 +1,6 @@
 import { enqueue } from '../../jobs/outbox.js';
 import { WELCOME_EMAIL_JOB } from '../welcome/welcome.service.js';
-import type { ClientSession } from 'mongoose';
+import { trusted, type ClientSession } from 'mongoose';
 import type { Models } from '../../database/models.js';
 import type { Clock } from '../../lib/clock.js';
 import { AppError, ErrorCode } from '../../lib/errors.js';
@@ -133,7 +133,13 @@ export function normaliseInterests(curatedIn: string[], customIn: string[]) {
   return { curated, custom };
 }
 
-export function createProfilesService(deps: { models: Models; clock: Clock; fixturesAllowed: boolean }) {
+export function createProfilesService(deps: {
+  models: Models;
+  clock: Clock;
+  fixturesAllowed: boolean;
+  /** Plan 22: hide members waiting on an age check (false when AGE_ASSURANCE_MODE=off). */
+  ageHolds?: boolean;
+}) {
   const { models, clock } = deps;
 
   async function latestAgreement(userId: string): Promise<string | null> {
@@ -199,7 +205,11 @@ export function createProfilesService(deps: { models: Models; clock: Clock; fixt
     /** Filter for profiles that may be shown to others in this environment. */
     showableFilter(): Record<string, unknown> {
       // FICTIONAL fixtures only in development, tests and staging mode (DEPLOY_ENV=staging).
-      return deps.fixturesAllowed ? { visible: true } : { visible: true, isFixture: false };
+      const base: Record<string, unknown> = deps.fixturesAllowed
+        ? { visible: true }
+        : { visible: true, isFixture: false };
+      // `$ne: true` also matches profiles that never had the field.
+      return deps.ageHolds ? { ...base, ageHold: trusted({ $ne: true }) } : base;
     },
 
     /** GET /profiles/me: the member's own full profile, including their own birth date. */

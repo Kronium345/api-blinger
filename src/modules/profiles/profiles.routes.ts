@@ -41,7 +41,12 @@ export const AgeCheckBody = z.strictObject({ birthDate: z.string().regex(/^\d{4}
 
 type Validated<T> = { body: T };
 
-export function profilesRouter(deps: { profiles: ProfilesService; auth: RequestHandler }): Router {
+export function profilesRouter(deps: {
+  profiles: ProfilesService;
+  auth: RequestHandler;
+  /** Plan 22: run the age rules once the profile (and its birth date) is saved. */
+  onSaved?: (userId: string) => Promise<unknown>;
+}): Router {
   const router = Router();
   const writeLimiter = createRateLimiter({
     windowMs: 60_000,
@@ -63,7 +68,9 @@ export function profilesRouter(deps: { profiles: ProfilesService; auth: RequestH
   router.put('/profiles/me', deps.auth, writeLimiter, validate({ body: ProfileBody }), async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const { body } = res.locals.validated as Validated<z.infer<typeof ProfileBody>>;
-    sendData(res, await deps.profiles.save(getActor(res).user, body));
+    const saved = await deps.profiles.save(getActor(res).user, body);
+    await deps.onSaved?.(getActor(res).user.id);
+    sendData(res, saved);
   });
 
   router.post(

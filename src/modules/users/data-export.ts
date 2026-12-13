@@ -110,6 +110,10 @@ export function createDataExport(deps: {
         providerIssuer: 1,
         verifiedEmail: 1,
         adultEligibility: 1,
+        'ageAssurance.status': 1,
+        'ageAssurance.reason': 1,
+        'ageAssurance.method': 1,
+        'ageAssurance.decidedAt': 1,
         billingId: 1,
         welcomeEmailSentAt: 1,
       }).lean<{
@@ -118,6 +122,7 @@ export function createDataExport(deps: {
         providerIssuer?: string;
         verifiedEmail?: string;
         adultEligibility?: { status?: string; verifiedAt?: Date };
+        ageAssurance?: { status?: string; reason?: string; method?: string; decidedAt?: Date };
         billingId: string;
         welcomeEmailSentAt?: Date;
       } | null>();
@@ -352,6 +357,15 @@ export function createDataExport(deps: {
           status: user.status,
           joinedAt: iso(user.createdAt),
           adultCheck: user.adultEligibility?.status ?? 'unverified',
+          // Plan 22: only the outcome; Blinger never holds the ID, the selfie or the date on the ID.
+          ageCheck: user.ageAssurance?.status
+            ? {
+                status: user.ageAssurance.status,
+                reason: user.ageAssurance.reason ?? null,
+                method: user.ageAssurance.method ?? null,
+                decidedAt: user.ageAssurance.decidedAt ? iso(user.ageAssurance.decidedAt) : null,
+              }
+            : null,
           welcomeEmailSentAt: user.welcomeEmailSentAt ? iso(user.welcomeEmailSentAt) : null,
         },
         profile: profile

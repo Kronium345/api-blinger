@@ -15,6 +15,14 @@ export const TEST_ENV = {
   CORS_ORIGINS: 'http://localhost:8081',
 };
 
+/** Plan 22: the age-check settings production requires (FICTIONAL values; nothing calls Didit in tests). */
+export const AGE_ASSURANCE_PROD = {
+  DIDIT_API_KEY: 'test-didit-key',
+  DIDIT_WEBHOOK_SECRET: 'test-didit-webhook-secret',
+  DIDIT_WORKFLOW_ID: 'test-didit-workflow',
+  AGE_CHECK_MONTHLY_BUDGET: '10',
+};
+
 export function testConfig(overrides: Record<string, string> = {}): AppConfig {
   return loadConfig({ ...TEST_ENV, ...overrides });
 }

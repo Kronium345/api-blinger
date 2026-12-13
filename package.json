@@ -33,6 +33,8 @@
     "matches:expire": "node --env-file-if-exists=.env --import tsx scripts/matches-expire.ts",
     "ghosting:flags": "node --env-file-if-exists=.env --import tsx scripts/ghosting-flags.ts",
     "mod": "node --env-file-if-exists=.env --import tsx scripts/mod.ts",
+    "age:reassess": "node --env-file-if-exists=.env --import tsx scripts/age-assurance.ts reassess",
+    "age:pass-review": "node --env-file-if-exists=.env --import tsx scripts/age-assurance.ts pass-review",
     "faces:eval": "node --import tsx scripts/eval-faces.ts",
     "db:unseed": "node --env-file-if-exists=.env --import tsx scripts/unseed-fixtures.ts",
     "geo:update": "node --import tsx scripts/geo-update.ts"

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Schema, type InferSchemaType } from 'mongoose';
+import { AGE_REASONS, AGE_STATUSES } from '../age-assurance/age-assurance.rules.js';
 
 export const USER_STATUSES = ['pending', 'active', 'suspended', 'deleting', 'deleted'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
@@ -27,12 +28,32 @@ export const userSchema = new Schema(
       method: { type: String },
       verifiedAt: { type: Date },
     },
+    /**
+     * Plan 22: age assurance. Only the outcome is kept: never the ID, the selfie, the date on the ID, the
+     * store's age range or anything the provider saw. `ref` is the opaque id sent to the provider as
+     * `vendor_data` (never the user id); `sessionId` is the provider's open session, kept until it's deleted.
+     */
+    ageAssurance: {
+      status: { type: String, enum: AGE_STATUSES },
+      reason: { type: String, enum: AGE_REASONS },
+      method: { type: String, enum: ['document', 'moderator'] },
+      decidedAt: { type: Date },
+      decidedBy: { type: String, maxlength: 40 },
+      ref: { type: String },
+      sessionId: { type: String },
+      checkedAt: { type: Date },
+      sessionDay: { type: String },
+      sessionsThatDay: { type: Number },
+      sessionsTotal: { type: Number },
+    },
     deletionRequestedAt: { type: Date },
     deletedAt: { type: Date },
   },
   { timestamps: true, strict: 'throw', versionKey: false },
 );
 userSchema.index({ providerIssuer: 1, providerSubject: 1 }, { unique: true });
+userSchema.index({ 'ageAssurance.sessionId': 1 }, { sparse: true });
+userSchema.index({ 'ageAssurance.status': 1 }, { sparse: true });
 
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: string };
 

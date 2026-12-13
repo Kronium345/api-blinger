@@ -10,6 +10,7 @@ import { registerSafetyDocs } from '../modules/safety/safety.openapi.js';
 import { registerHealthDocs } from '../modules/health/health.openapi.js';
 import { registerMetaDocs } from '../modules/meta/meta.openapi.js';
 import { registerAiDocs } from '../modules/ai/ai.openapi.js';
+import { registerAgeAssuranceDocs } from '../modules/age-assurance/age-assurance.openapi.js';
 import { registerSubscriptionsDocs } from '../modules/subscriptions/subscriptions.openapi.js';
 import { registerUsageDocs } from '../modules/usage/usage.openapi.js';
 import { registerUsersDocs } from '../modules/users/users.openapi.js';
@@ -33,6 +34,7 @@ export const docsRegistrars: DocsRegistrar[] = [
   registerModerationDocs,
   registerNotificationsDocs,
   registerAiDocs,
+  registerAgeAssuranceDocs,
   registerWebhooksDocs,
 ];
 

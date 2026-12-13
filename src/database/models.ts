@@ -29,6 +29,7 @@ import { subscriptionSchema } from '../modules/subscriptions/subscription.model.
 import { usageCounterSchema, usageOperationSchema } from '../modules/usage/usage.model.js';
 import { exportRequestSchema, userSchema } from '../modules/users/user.model.js';
 import { aiSpendSchema } from '../modules/ai/ai-spend.model.js';
+import { ageCheckSpendSchema } from '../modules/age-assurance/age-check-spend.model.js';
 import { billingEventSchema } from '../modules/webhooks/billing-event.model.js';
 
 function register(connection: Connection) {
@@ -76,6 +77,7 @@ function register(connection: Connection) {
     PushThrottle: connection.model('PushThrottle', pushThrottleSchema, 'push_throttle'),
     // Plan 16: Spark Coach's spend per month (money and counts only).
     AiSpend: connection.model('AiSpend', aiSpendSchema, 'ai_spend'),
+    AgeCheckSpend: connection.model('AgeCheckSpend', ageCheckSpendSchema, 'age_check_spend'),
     // Plan 17: the hourly limit on "Download your data".
     ExportRequest: connection.model('ExportRequest', exportRequestSchema, 'export_requests'),
   };
