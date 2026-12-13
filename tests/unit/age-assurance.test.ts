@@ -181,6 +181,22 @@ describe('Didit adapter', () => {
     });
     expect((calls[0]?.init.headers as Record<string, string>)['x-api-key']).toBe('key-1');
   });
+
+  it('keeps Didit’s reason when it refuses a session', async () => {
+    const refusing = (body: unknown) =>
+      createDiditProvider({
+        apiKey: 'key-1',
+        webhookSecret: secret,
+        workflowId: 'wf-1',
+        fetchImpl: () => Promise.resolve(new Response(JSON.stringify(body), { status: 400 })),
+      });
+    await expect(
+      refusing({ workflow_id: ['Invalid workflow_id.'] }).createSession({ ref: 'ref-1' }),
+    ).rejects.toThrow('Didit refused the session (400: workflow_id: Invalid workflow_id.)');
+    await expect(
+      refusing({ detail: 'You don’t have enough credits.' }).createSession({ ref: 'ref-1' }),
+    ).rejects.toThrow('(400: detail: You don’t have enough credits.)');
+  });
 });
 
 describe('age assurance config', () => {

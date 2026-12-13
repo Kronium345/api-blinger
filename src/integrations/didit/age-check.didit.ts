@@ -71,7 +71,12 @@ export function createDiditProvider(options: DiditOptions): AgeCheckProvider {
       });
       const body = json as { session_id?: unknown; session_token?: unknown } | null;
       if (status !== 200 && status !== 201)
-        throw new ProviderError('didit', 'rejected', `Didit refused the session (${status})`, false);
+        throw new ProviderError(
+          'didit',
+          'rejected',
+          `Didit refused the session (${status}${refusalReason(json)})`,
+          false,
+        );
       if (typeof body?.session_id !== 'string' || typeof body.session_token !== 'string')
         throw new ProviderError('didit', 'invalid_response', 'Didit session response is missing fields');
       return { sessionId: body.session_id, sessionToken: body.session_token };
@@ -131,4 +136,19 @@ export function parseDecision(json: unknown): AgeCheckDecision {
     }
   }
   return { status: body.status, documentBirthDate };
+}
+
+/**
+ * Didit's own validation message for a refused session, e.g. `workflow_id: Invalid workflow_id.` or the
+ * out-of-credits `detail`. Our request carries only the workflow id, an opaque reference and the language,
+ * so the message holds no personal data. Field names and Didit's text only, capped.
+ */
+export function refusalReason(json: unknown): string {
+  if (!json || typeof json !== 'object') return '';
+  const parts = Object.entries(json as Record<string, unknown>).map(([field, value]) => {
+    const text = Array.isArray(value) ? value.filter((v) => typeof v === 'string').join(' ') : value;
+    return typeof text === 'string' ? `${field}: ${text}` : field;
+  });
+  const reason = parts.join('; ').slice(0, 300);
+  return reason ? `: ${reason}` : '';
 }

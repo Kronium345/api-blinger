@@ -290,7 +290,14 @@ export function createAgeAssuranceService(deps: {
       }
 
       const ref = record.ref ?? randomUUID();
-      const session = await provider.createSession({ ref });
+      let session: Awaited<ReturnType<AgeCheckProvider['createSession']>>;
+      try {
+        session = await provider.createSession({ ref });
+      } catch (error) {
+        // Nothing is counted against the member: their allowance only moves once Didit accepts a session.
+        logger.error({ err: error, userId }, 'Age check session not started');
+        throw AppError.unavailable('Age checks are unavailable right now. Please try again later.', 300);
+      }
       const isNew = session.sessionId !== record.sessionId;
       if (isNew) {
         const thatDay = record.sessionDay === today ? (record.sessionsThatDay ?? 0) : 0;
