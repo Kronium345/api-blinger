@@ -49,6 +49,33 @@ describe('provider wiring', () => {
     await expect(off.push.send([])).rejects.toBeInstanceOf(ProviderError);
   });
 
+  it('answers an expired or invalid session token with 401 in production, so the app refreshes', async () => {
+    const config = testConfig({
+      NODE_ENV: 'production',
+      ...AGE_ASSURANCE_PROD,
+      PUBLIC_API_URL: 'https://api.blinger.example',
+      CORS_ORIGINS: 'https://app.blinger.example',
+      MODERATION_HASH_SECRET: 'fictional-moderation-hash-secret-0123456789',
+      ACCESS_TOKEN_SECRET: 'fictional-access-token-secret-0123456789abcdef',
+      REFRESH_TOKEN_PEPPER: 'fictional-refresh-token-pepper-0123456789abcdef',
+    });
+    const signedAt = new Date('2026-12-13T20:25:00Z');
+    const issuer = createProviders(config, fixedClock(signedAt));
+    const { token: accessToken } = await issuer.sessionTokens!.sign({
+      userId: 'fictional-user',
+      authTime: signedAt,
+      sessionId: 'fictional-session',
+      now: signedAt,
+    });
+    // Still valid a minute later.
+    const soon = createProviders(config, fixedClock(new Date(signedAt.getTime() + 60_000)));
+    await expect(soon.accessToken.verify(accessToken)).resolves.toMatchObject({ subject: 'fictional-user' });
+    // Expired after its 15 minutes, and a malformed token: 401, never 503.
+    const later = createProviders(config, fixedClock(new Date(signedAt.getTime() + 16 * 60_000)));
+    await expect(later.accessToken.verify(accessToken)).rejects.toMatchObject({ status: 401 });
+    await expect(later.accessToken.verify('a.b.c')).rejects.toMatchObject({ status: 401 });
+  });
+
   it('keeps AI disabled unless AI_ENABLED', async () => {
     const providers = createProviders(testConfig());
     await expect(providers.ai.moderate('hello')).rejects.toMatchObject({ kind: 'not_configured' });

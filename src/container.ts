@@ -169,11 +169,12 @@ export function createProviders(config: AppConfig, clock: Clock = systemClock): 
     accessToken = prod ? disabledAccessTokenVerifier : createMockAccessTokenVerifier(() => clock.now());
   }
 
-  if (sessionTokens)
-    accessToken = composeVerifiers(
-      sessionTokens.verifier(() => clock.now()),
-      accessToken,
-    );
+  if (sessionTokens) {
+    const own = sessionTokens.verifier(() => clock.now());
+    // With no external provider in production, the fallback refuses everything with 503. An expired or
+    // invalid session token must get the session verifier's own 401, or the app never refreshes its session.
+    accessToken = accessToken === disabledAccessTokenVerifier ? own : composeVerifiers(own, accessToken);
+  }
 
   // Apple/Google: real verification for whichever audiences are configured; FICTIONAL `mock:` tokens
   // are still accepted outside production so local development needs no provider accounts.
